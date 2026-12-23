@@ -98,10 +98,13 @@ function renderLanes(courses, totals) {
   const block = (c, spec) => {
     const mandatory = c.compulsory ? "Compulsory" : spec && c[spec] === "mandatory" ? "Mandatory" : "";
     const words = mandatory ? `${mandatory}, ${STATE[c.status].toLowerCase()}` : STATE[c.status];
+    // The dot is tied to the last word, so it never wraps onto a line of its own.
+    const [, start, last] = c.name.split(":")[0].match(/^(.*?)(\S+)$/);
+    const title = mandatory === "Mandatory" ? [start, el("span", { className: "dot" }, last)] : start + last;
     seen.set(c.id, c.status);
     const moved = lastBlocks !== null && lastBlocks.get(c.id) !== c.status;
     return el("li", { className: `block ${c.status}${spec && mandatory && !counted(c) ? " broken" : ""}${moved ? " land" : ""}` },
-      el("b", {}, c.name.split(":")[0]), el("small", {}, words));
+      el("b", {}, title), el("small", {}, words));
   };
   const lane = (spec, own) => {
     const { done, planned, required, missing, complete } = standing(data, totals, spec);

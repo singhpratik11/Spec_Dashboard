@@ -116,6 +116,12 @@ h2 { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em
 }
 .block b { font-weight: 600; }
 .block small { font-size: 13px; line-height: 1.25; }
+/* Mandatory. The white ring keeps the red visible on green. */
+.dot { white-space: nowrap; }
+.dot::after {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 7px; vertical-align: 1px;
+  border-radius: 50%; background: #e0291b; box-shadow: 0 0 0 1.5px #fff;
+}
 .block.done { background: var(--done); color: var(--on-done); padding-right: 30px; }
 .block.done::after {
   content: ""; position: absolute; right: 12px; top: 50%; width: 7px; height: 13px; margin-top: -9px;
@@ -236,6 +242,7 @@ label span { font-weight: 400; color: var(--muted); }
   .row { grid-template-columns: minmax(0, 1fr) 276px; align-items: center; }
   .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lane.none { grid-column: 3; grid-row: 1 / span var(--depth); margin-top: 0; }
+  .lane.none .lane-head { padding-bottom: 14px; }
   .block { font-size: 15px; }
   .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job { width: auto; }
