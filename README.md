@@ -54,7 +54,7 @@ Planner choices and the job start date are saved only in your browser. "Reset to
 | `app.js` | Draws the page and handles clicks |
 | `logic.js` | Counting, dates and filters, with no page code |
 | `courses.json` | All course data |
-| `assets/` | Class of '27 logo, icon and background doodles |
+| `icon.svg` | Tab icon and header mark |
 | `logic.test.js` | Tests |
 
 ## Deploy

@@ -72,71 +72,84 @@ function countsFor(course) {
 
 function renderHero(courses, totals) {
   const { state: mood, title, detail } = verdict(data, courses);
-  $("verdict").closest(".hero").className = `tile hero ${mood}`;
-  if ($("verdict").textContent !== title) {
-    const changed = $("verdict").textContent !== "";
-    $("verdict").textContent = title;
-    if (changed) {
-      $("verdict").classList.remove("swap");
-      void $("verdict").offsetWidth; // Restarts the animation.
-      $("verdict").classList.add("swap");
-    }
-  }
+  $("verdict").closest(".hero").className = `hero ${mood}`;
+  if ($("verdict").textContent !== title) $("verdict").textContent = title;
   if ($("detail").textContent !== detail) $("detail").textContent = detail;
 
   const { min, max } = courseLimits(data);
-  const count = Math.max(max, totals.planned);
-  const rank = (c) => (isBoth(c) ? 1 : c.OPS ? 0 : c.FIN ? 2 : 3);
-  const sorted = (status) => courses.filter((c) => c.status === status).sort((a, b) => rank(a) - rank(b));
-  const filled = [...sorted("done"), ...sorted("keep")];
-  const cells = Array.from({ length: count }, (_, i) => {
-    const c = filled[i];
-    if (!c) return el("span", { className: "cell open" });
-    if (i >= max) return el("span", { className: "cell over", title: c.name });
-    const tone = isBoth(c) && c.status === "done" ? "both" : colour(c);
-    return el("span", { className: `cell ${tone} ${c.status}`, title: c.name });
-  });
-  const strip = el("div", { className: "cells", "aria-hidden": "true" }, cells);
-  const needed = el("span", {}, `Minimum ${min}`);
-  const spare = el("span", {}, `Maximum ${max}`);
-  needed.style.gridColumn = `span ${min}`;
-  spare.style.gridColumn = `span ${count - min}`;
-  const scale = el("div", { className: "scale", "aria-hidden": "true" }, needed, spare);
-  for (const node of [strip, scale]) node.style.setProperty("--n", count);
+  $("facts").replaceChildren(
+    el("span", {}, el("b", {}, `${totals.done} of ${min}`), " courses done"),
+    el("span", {}, el("b", {}, String(totals.planned)), ` planned, ${max} maximum`),
+    el("span", {}, el("b", {}, String(totals.planned * data.creditsPerCourse)), " credits planned"));
 
   const separate = data.countedSeparately;
-  const credits = data.creditsPerCourse;
-  $("tally").replaceChildren(
-    el("p", { className: "tally-text" },
-      el("span", {}, el("b", {}, `${totals.done} of ${min}`), " courses done"),
-      el("span", {}, el("b", {}, String(totals.planned)), ` planned, ${totals.planned * credits} credits`)),
-    strip, scale,
-    el("ul", { className: "keys", "aria-hidden": "true" },
-      SPECS.map((s) => el("li", { className: s.toLowerCase() }, el("i"), specName(s))),
-      el("li", { className: "none" }, el("i"), "Neither"),
-      el("li", {}, el("i", { className: "keep" }), "Planned")),
-    separate.courses ? el("p", { className: "fine" },
-      `Your ${separate.name} is done and not shown. With it, the limits are ${data.requiredTotal} and ${data.maxTotal}.`) : "");
+  const doubled = countsTwice(courses);
+  $("notes").replaceChildren(
+    doubled.length ? el("p", {}, `${joinNames(doubled.map((c) => c.name.split(":")[0]))} counts in both. Double counting still needs confirming.`) : "",
+    separate.courses ? el("p", {}, `Your ${separate.name} is done and not shown. With it, the limits are ${data.requiredTotal} and ${data.maxTotal}.`) : "");
 }
 
-function renderSpecs(totals) {
-  $("specs").replaceChildren(...SPECS.map((spec) => {
+/** Which brick each course was last time, so only bricks that change move. */
+let lastBricks = null;
+
+/** Two stacks on a shared base. Height is the count, so the minimum is a line across both. */
+function renderStacks(courses, totals) {
+  const bricks = new Map();
+  const place = (node, row, column) => {
+    node.style.gridArea = `${row} / ${column}`;
+    return node;
+  };
+  const brick = (c, spec, order) => {
+    const mandatory = Boolean(spec) && c[spec] === "mandatory";
+    const broken = mandatory && (c.status === "drop" || c.status === "undecided");
+    const words = [mandatory ? "Mandatory" : "", c.status === "done" ? "" : mandatory ? STATE[c.status].toLowerCase() : STATE[c.status]].filter(Boolean).join(", ");
+    bricks.set(c.id, c.status);
+    const moved = lastBricks === null || lastBricks.get(c.id) !== c.status;
+    const node = el("li", { className: `brick ${c.status}${broken ? " broken" : ""}${moved ? " land" : ""}` },
+      el("b", {}, c.name), words ? el("small", {}, words) : null,
+      c.status === "done" ? el("span", { className: "sr" }, ", done") : null);
+    node.style.setProperty("--i", lastBricks === null ? order : 0);
+    return node;
+  };
+  const weight = { done: 0, keep: 1, drop: 2, undecided: 3 };
+  const pile = (own, spec) => own
+    .filter((c) => c.status !== "drop" || (spec && c[spec] === "mandatory"))
+    .sort((a, b) => weight[a.status] - weight[b.status] || (b[spec] === "mandatory") - (a[spec] === "mandatory") || a.term - b.term);
+
+  const base = countsTwice(courses);
+  const piles = SPECS.map((spec) => pile(courses.filter((c) => c[spec] && !isBoth(c)), spec));
+  const required = SPECS.map((s) => data.specialisations[s].required);
+  const line = required[0] !== null && required.every((r) => r === required[0]) ? required[0] : null;
+  const levels = Math.max(line ?? 0, ...piles.map((p) => p.length + base.length));
+  const row = (level) => 2 + levels - level + (line !== null && level <= line ? 1 : 0);
+
+  const heads = SPECS.map((spec, i) => {
     const t = totals.specs[spec];
-    const { name, required } = data.specialisations[spec];
-    const missing = t.mandatoryMissing.length > 0;
-    const risk = missing || (required !== null && t.planned < required);
-    const length = Math.max(required ?? 0, t.planned);
-    const left = joinNames(t.mandatoryLeft.map((c) => c.name));
-    return el("section", { className: `tile spec ${spec.toLowerCase()}`, "aria-labelledby": `spec-${spec}` },
-      el("div", { className: "spec-head" },
-        el("h2", { id: `spec-${spec}` }, name),
-        el("span", { className: risk ? "pill risk" : "pill" }, risk ? "At risk" : "On track")),
-      el("p", { className: "spec-figure" }, el("b", {}, String(t.done)), "done"),
-      el("div", { className: "steps", "aria-hidden": "true" }, Array.from({ length }, (_, i) =>
-        el("i", { className: `${i < t.done ? "done" : i < t.planned ? "keep" : ""} ${i + 1 === required && length > required ? "edge" : ""}` }))),
-      el("p", {}, `${t.planned} planned. `, required === null ? "Requirement not confirmed." : `Minimum ${required}.`),
-      el("p", { className: missing ? "left risk" : "left" }, left ? `Mandatory left: ${left}` : "No mandatory courses left"));
-  }));
+    const need = data.specialisations[spec].required;
+    const risk = t.mandatoryMissing.length > 0 || (need !== null && t.planned < need);
+    return place(el("div", { className: `stack-head ${spec.toLowerCase()}` },
+      el("h3", { id: `stack-${spec}` }, specName(spec)),
+      el("p", {}, el("b", { className: risk ? "risk" : "" }, risk ? "At risk" : "On track"),
+        `, ${t.done} done, ${t.planned} planned`)), 1, i + 1);
+  });
+  const pair = el("div", { className: "pair" }, heads,
+    SPECS.map((spec, i) => el("ul", { className: spec.toLowerCase(), "aria-labelledby": `stack-${spec}` },
+      i === 0 ? base.map((c, n) => {
+        bricks.set(c.id, c.status);
+        const node = el("li", { className: `brick base ${c.status}${lastBricks === null ? " land" : ""}` },
+          el("b", {}, c.name.split(":")[0]),
+          el("small", {}, `${SPECS.every((s) => c[s] === "mandatory") ? "Mandatory" : "Counts"} in both${c.status === "done" ? "" : `, ${STATE[c.status].toLowerCase()}`}`));
+        node.style.setProperty("--i", n);
+        return place(node, row(n + 1), "1 / auto / -1");
+      }) : null,
+      piles[i].map((c, n) => place(brick(c, spec, base.length + n), row(base.length + n + 1), i + 1)))),
+    line === null ? null : place(el("p", { className: "minimum" }, el("span", {}, `Minimum ${line}`)), row(line) - 1, "1 / auto / -1"));
+
+  const others = pile(courses.filter((c) => !SPECS.some((s) => c[s])), null);
+  $("stacks").replaceChildren(pair, el("div", { className: "other" },
+    el("div", { className: "stack-head none" }, el("h3", { id: "stack-none" }, "Neither"), el("p", {}, "Counts overall only")),
+    el("ul", { className: "none", "aria-labelledby": "stack-none" }, others.map((c, n) => brick(c, null, n)))));
+  lastBricks = bricks;
 }
 
 function renderLive(courses, totals) {
@@ -175,33 +188,6 @@ function choose(id, choice) {
   else state.choices[id] = choice;
   save();
   render();
-}
-
-function renderMap(courses, totals) {
-  const terms = [...new Set(courses.map((c) => c.term))].sort((a, b) => a - b);
-  const block = (c, spec) => el("li", { className: `block ${c.status}${spec && c[spec] === "mandatory" && c.status === "drop" ? " broken" : ""}` },
-    el("span", {}, c.name),
-    el("small", {}, spec && c[spec] === "mandatory" ? el("b", {}, "Mandatory") : null,
-      c.status === "done" ? el("span", { className: "in-term" }, `Term ${c.term}`) : STATE[c.status],
-      c.status === "done" ? el("span", { className: "sr" }, ", done") : null));
-  const band = (title, tone, note, own, spec) => el("section", { className: `band ${tone}` },
-    el("div", { className: "band-name" }, el("h3", {}, title), el("p", {}, note)),
-    el("div", { className: "band-terms" }, terms.map((term) =>
-      el("ul", { "aria-label": `${title}, Term ${term}` }, own.filter((c) => c.term === term).map((c) => block(c, spec))))));
-
-  const only = (spec) => courses.filter((c) => c[spec] && !isBoth(c));
-  const count = (spec) => `${totals.specs[spec].done} done, ${totals.specs[spec].planned} planned`;
-  const bridges = countsTwice(courses).map((c) => el("div", { className: "bridge-wrap" },
-    el("div", { className: "bridge" }, el("p", {}, c.name),
-      el("p", {}, `${c.OPS === "mandatory" && c.FIN === "mandatory" ? "Mandatory in both" : "Counts in both"}, ${STATE[c.status].toLowerCase()}`)),
-    el("p", { className: "fine" }, "Counts once overall and once in each specialisation. Double counting still needs confirming.")));
-
-  $("map").replaceChildren(
-    el("div", { className: "terms", "aria-hidden": "true" }, terms.map((t) => el("span", {}, `Term ${t}`))),
-    band(specName("OPS"), "ops", count("OPS"), only("OPS"), "OPS"),
-    ...bridges,
-    band(specName("FIN"), "fin", count("FIN"), only("FIN"), "FIN"),
-    band("Neither", "none", "Counts overall only", courses.filter((c) => !SPECS.some((s) => c[s]))));
 }
 
 function renderTimeline(courses) {
@@ -293,9 +279,8 @@ function render() {
   const courses = current();
   const totals = computeTotals(courses);
   renderHero(courses, totals);
-  renderSpecs(totals);
+  renderStacks(courses, totals);
   renderLive(courses, totals);
-  renderMap(courses, totals);
   renderTimeline(courses);
   renderList(courses);
 }
