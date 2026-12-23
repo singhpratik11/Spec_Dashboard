@@ -12,6 +12,7 @@ const ACF = "advanced-corporate-finance";
 const PRICING = "pricing-revenue-optimisation";
 const FINTECH = "fintech-and-future-of-finance";
 const PROJECT = "project-management";
+const NPSD = "new-product-and-service-development";
 
 test("courses.json is valid, with 20 courses and my course rules", () => {
   assert.deepEqual(logic.validateData(data), []);
@@ -22,54 +23,56 @@ test("courses.json is valid, with 20 courses and my course rules", () => {
   assert.equal(data.specialisations.FIN.required, 6);
 });
 
-test("starting values", () => {
+test("starting values: AI in Business counts overall, never towards a specialisation", () => {
   const t = totalsFor({});
-  assert.equal(t.done, 14);
-  assert.equal(t.planned, 16);
-  assert.equal(t.specs.OPS.done, 6);
-  assert.equal(t.specs.FIN.done, 6);
-  assert.equal(t.specs.OPS.planned, 7);
-  assert.equal(t.specs.FIN.planned, 7);
+  assert.deepEqual([t.done, t.planned], [14, 16]);
+  for (const spec of logic.SPECS) assert.deepEqual([t.specs[spec].done, t.specs[spec].planned], [5, 6]);
   assert.deepEqual(names(t.specs.OPS.mandatoryLeft), []);
   assert.deepEqual(names(t.specs.FIN.mandatoryLeft), ["Advanced Corporate Finance"]);
   assert.deepEqual(logic.mandatoryWarnings(withChoices({})), []);
+  const ai = data.courses.filter((c) => c.compulsory);
+  assert.deepEqual(names(ai), ["AI in Business: From Models to Agents"]);
+  assert.ok([...logic.SPECS, ...logic.TRACKED].every((s) => !ai[0][s]));
 });
 
-test("with the Term 1 AI course counted separately, the listed courses need 14 to 17", () => {
-  const { min, max } = logic.courseLimits(data);
-  assert.deepEqual([min, max], [14, 17]);
-  assert.equal(totalsFor({}).done, min);
-  assert.equal(totalsFor({ [FINTECH]: "keep" }).planned, max);
-  assert.equal(totalsFor({ [FINTECH]: "keep", [PROJECT]: "keep" }).planned, max + 1);
+test("the overall limits are 15 to 18", () => {
+  assert.deepEqual(logic.courseLimits(data), { min: 15, max: 18 });
+  assert.equal(totalsFor({ [FINTECH]: "keep", [PROJECT]: "keep" }).planned, 18);
 });
 
-test("both specialisations still reach 6 if AI in Business counts in only one", () => {
-  const t = totalsFor({});
-  for (const spec of logic.SPECS) {
-    assert.ok(t.specs[spec].planned - 1 >= data.specialisations[spec].required);
-  }
+test("E-Commerce has 6 done and needs only Pricing, its mandatory course", () => {
+  const at = (choices) => logic.standing(data, totalsFor(choices), "ECOM");
+  assert.deepEqual(at({}), { done: 6, planned: 6, required: 6, missing: ["Pricing & Revenue Optimisation"], complete: false });
+  assert.equal(at({ [PRICING]: "keep" }).complete, true);
+});
+
+test("the other specialisations are counted, and their missed mandatory courses named", () => {
+  const at = (spec) => logic.standing(data, totalsFor({}), spec);
+  assert.deepEqual(["ENT", "MKT", "LSTR"].map((s) => at(s).done), [3, 2, 3]);
+  assert.ok(["ENT", "MKT", "LSTR"].every((s) => at(s).missing.length === 1 && !at(s).complete));
+});
+
+test("both specialisations land exactly on 6, so New Product matters too", () => {
+  const v = logic.verdict(data, withChoices({ [NPSD]: "drop" }));
+  assert.deepEqual([v.title, v.detail], ["Operations is short", "Operations has 5 of 6 courses."]);
+  assert.equal(logic.verdict(data, withChoices({ [NPSD]: "drop", [PROJECT]: "keep" })).state, "going");
 });
 
 test("headline is generated from the data", () => {
   assert.equal(
     logic.headline(totalsFor({}), data.specialisations),
-    "Operations has no mandatory courses left. Finance needs Advanced Corporate Finance."
+    "Operations needs one more course. Finance needs Advanced Corporate Finance."
   );
 });
 
-test("AI in Business counts once overall and once in each specialisation", () => {
-  const ai = data.courses.filter((c) => c.name.startsWith("AI in Business"));
-  assert.deepEqual(logic.countsTwice(data.courses), ai);
-  const t = logic.computeTotals(ai);
-  assert.deepEqual([t.done, t.specs.OPS.done, t.specs.FIN.done], [1, 1, 1]);
-});
+
 
 test("dropping Pricing leaves OPS and FIN unchanged", () => {
   const kept = totalsFor({ [PRICING]: "keep" });
   const dropped = totalsFor({ [PRICING]: "drop" });
   assert.equal(kept.planned, 17);
   assert.equal(dropped.planned, 16);
-  assert.deepEqual(dropped.specs, kept.specs);
+  for (const spec of logic.SPECS) assert.deepEqual(dropped.specs[spec], kept.specs[spec]);
   assert.deepEqual(logic.mandatoryWarnings(withChoices({ [PRICING]: "drop" })), []);
 });
 
@@ -77,21 +80,21 @@ test("dropping Advanced Corporate Finance warns about Finance only", () => {
   const choices = { [ACF]: "drop" };
   const t = totalsFor(choices);
   assert.equal(t.planned, 15);
-  assert.equal(t.specs.FIN.planned, 6);
-  assert.equal(t.specs.OPS.planned, 7);
+  assert.equal(t.specs.FIN.planned, 5);
+  assert.equal(t.specs.OPS.planned, 6);
   assert.deepEqual(logic.mandatoryWarnings(withChoices(choices)), [
     { spec: "FIN", course: "Advanced Corporate Finance", status: "drop" },
   ]);
 });
 
-test("adding Fintech takes Finance to 8", () => {
+test("adding Fintech takes Finance to 7", () => {
   const t = totalsFor({ [FINTECH]: "keep" });
-  assert.deepEqual([t.planned, t.specs.OPS.planned, t.specs.FIN.planned], [17, 7, 8]);
+  assert.deepEqual([t.planned, t.specs.OPS.planned, t.specs.FIN.planned], [17, 6, 7]);
 });
 
-test("adding Project Management takes Operations to 8", () => {
+test("adding Project Management takes Operations to 7", () => {
   const t = totalsFor({ [PROJECT]: "keep" });
-  assert.deepEqual([t.planned, t.specs.OPS.planned, t.specs.FIN.planned], [17, 8, 7]);
+  assert.deepEqual([t.planned, t.specs.OPS.planned, t.specs.FIN.planned], [17, 7, 6]);
 });
 
 test("choices never change done courses, and bad saved values are ignored", () => {
@@ -122,9 +125,9 @@ test("overlapping courses are grouped", () => {
 test("search and filters", () => {
   const count = (f) => logic.filterCourses(data.courses, f).length;
   assert.equal(count({}), 20);
-  assert.equal(count({ spec: "OPS" }), 8);
-  assert.equal(count({ spec: "FIN" }), 8);
-  assert.equal(count({ spec: "neither" }), 5);
+  assert.equal(count({ spec: "OPS" }), 7);
+  assert.equal(count({ spec: "FIN" }), 7);
+  assert.equal(count({ spec: "neither" }), 6);
   assert.equal(count({ term: "6" }), 6);
   assert.equal(count({ spec: "FIN", term: "5" }), 3);
   assert.equal(count({ query: " prabhala " }), 1);
@@ -134,19 +137,19 @@ test("the verdict follows the plan", () => {
   const say = (choices) => logic.verdict(data, withChoices(choices));
   assert.deepEqual(say({}), {
     state: "going",
-    title: "One course to go",
-    detail: "Operations has no mandatory courses left. Finance needs Advanced Corporate Finance.",
+    title: "Two courses to go",
+    detail: "Operations needs one more course. Finance needs Advanced Corporate Finance.",
   });
   assert.equal(say({ [ACF]: "drop" }).title, "Finance is at risk");
   assert.equal(say({ [ACF]: "drop" }).detail, "Advanced Corporate Finance is mandatory and dropped.");
   assert.equal(say({ [ACF]: "undecided" }).state, "risk");
   assert.equal(say({ [FINTECH]: "keep" }).state, "going");
-  assert.equal(say({ [FINTECH]: "keep", [PROJECT]: "keep" }).title, "One course too many");
-  const finished = data.courses.map((c) => (c.name === "Advanced Corporate Finance" ? { ...c, status: "done" } : c));
+  assert.equal(say({ [FINTECH]: "keep", [PROJECT]: "keep", [PRICING]: "keep" }).title, "One course too many");
+  const finished = data.courses.map((c) => (c.status === "keep" ? { ...c, status: "done" } : c));
   assert.equal(logic.verdict(data, finished).state, "done");
 });
 
-test("the three free weeks in February are found", () => {
+test("WAW courses leave 12 to 21 February as the only free stretch", () => {
   const term6 = data.courses.filter((c) => c.term === data.planner.term);
-  assert.deepEqual(logic.freeStretches(term6, data.planner.start, data.planner.end), [{ from: 28, days: 21 }]);
+  assert.deepEqual(logic.freeStretches([...term6, ...data.waw], data.planner.start, data.planner.end), [{ from: 39, days: 10 }]);
 });

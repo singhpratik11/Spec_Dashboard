@@ -1,6 +1,10 @@
 // Pure functions only: no DOM, no storage, no network.
 
+/** The two specialisations being taken. */
 export const SPECS = ["OPS", "FIN"];
+/** The rest are only tracked: they never change the verdict. */
+export const TRACKED = ["ECOM", "ENT", "MKT", "LSTR"];
+const ALL_SPECS = [...SPECS, ...TRACKED];
 export const STATUSES = ["done", "keep", "undecided", "drop"];
 export const CHOICES = ["keep", "undecided", "drop"];
 
@@ -16,10 +20,10 @@ export function validateData(data) {
   if (!Number.isInteger(data.maxTotal) || data.maxTotal < data.requiredTotal) {
     problems.push('"maxTotal" must be a whole number, at least "requiredTotal"');
   }
-  if (!data.countedSeparately?.name || !Number.isInteger(data.countedSeparately.courses)) {
-    problems.push('"countedSeparately" needs a name and a number of courses');
+  for (const w of data.waw ?? []) {
+    if (!w.name || !parseLocalDate(w.start) || !parseLocalDate(w.end)) problems.push(`WAW course ${w.name || ""} needs a name and dates`);
   }
-  for (const spec of SPECS) {
+  for (const spec of ALL_SPECS) {
     const entry = data.specialisations?.[spec];
     if (!entry?.name) problems.push(`Specialisation ${spec} is missing`);
     else if (entry.required !== null && !Number.isInteger(entry.required)) {
@@ -37,8 +41,9 @@ export function validateData(data) {
     if (ids.has(c.id)) problems.push(`Course id "${c.id}" is used twice`);
     ids.add(c.id);
     if (!STATUSES.includes(c.status)) problems.push(`${label} has an unknown status`);
-    for (const spec of SPECS) {
-      if (![null, "counts", "mandatory"].includes(c[spec])) {
+    if (c.compulsory && ALL_SPECS.some((s) => c[s])) problems.push(`${label} is compulsory, so it cannot count towards a specialisation`);
+    for (const spec of ALL_SPECS) {
+      if (![null, "counts", "mandatory"].includes(c[spec] ?? null)) {
         problems.push(`${label} has an unknown ${spec} value`);
       }
     }
@@ -49,11 +54,7 @@ export function validateData(data) {
   return problems;
 }
 
-/** Overall limits for the listed courses, after taking off those counted separately. */
-export function courseLimits(data) {
-  const separate = data.countedSeparately.courses;
-  return { min: data.requiredTotal - separate, max: data.maxTotal - separate };
-}
+export const courseLimits = (data) => ({ min: data.requiredTotal, max: data.maxTotal });
 
 /** Applies planner choices. Done courses never change. */
 export function applyChoices(courses, choices = {}) {
@@ -70,7 +71,7 @@ export function computeTotals(courses) {
     planned: courses.filter(isPlanned).length,
     specs: {},
   };
-  for (const spec of SPECS) {
+  for (const spec of ALL_SPECS) {
     const own = courses.filter((c) => c[spec]);
     const mandatory = own.filter((c) => c[spec] === "mandatory");
     totals.specs[spec] = {
@@ -99,13 +100,14 @@ export function joinNames(names) {
 
 export function headline(totals, specialisations) {
   return SPECS.map((spec) => {
-    const left = totals.specs[spec].mandatoryLeft.map((c) => c.name);
-    const { name } = specialisations[spec];
-    return left.length ? `${name} needs ${joinNames(left)}.` : `${name} has no mandatory courses left.`;
+    const { mandatoryLeft, done } = totals.specs[spec];
+    const { name, required } = specialisations[spec];
+    const needs = mandatoryLeft.map((c) => c.name);
+    const more = (required ?? 0) - done - needs.length;
+    if (more > 0) needs.push(`${countWord(more).toLowerCase()} more ${courseWord(more)}`);
+    return needs.length ? `${name} needs ${joinNames(needs)}.` : `${name} is complete.`;
   }).join(" ");
 }
-
-export const countsTwice = (courses) => courses.filter((c) => SPECS.every((s) => c[s]));
 
 /** "YYYY-MM-DD" to local midnight. new Date(string) would read it as UTC. */
 export function parseLocalDate(text) {
@@ -142,7 +144,7 @@ export function filterCourses(courses, { query = "", spec = "all", term = "all" 
   return courses.filter((c) => {
     if (term !== "all" && c.term !== Number(term)) return false;
     if (spec === "neither" && SPECS.some((s) => c[s])) return false;
-    if (SPECS.includes(spec) && !c[spec]) return false;
+    if (ALL_SPECS.includes(spec) && !c[spec]) return false;
     return !q || `${c.name} ${c.professor}`.toLowerCase().includes(q);
   });
 }
@@ -186,9 +188,8 @@ export function verdict(data, courses) {
     const n = totals.planned - max;
     return { state: "risk", title: `${countWord(n)} ${courseWord(n)} too many`, detail: `This plan has ${totals.planned} courses. The maximum is ${max}.` };
   }
-  const toGo = Math.max(
-    0, min - totals.done, uniqueCourses(totals, "mandatoryLeft").length,
-    ...SPECS.map((s) => required(s) - totals.specs[s].done));
+  const needed = SPECS.map((s) => Math.max(0, required(s) - totals.specs[s].done, totals.specs[s].mandatoryLeft.length));
+  const toGo = Math.max(0, min - totals.done, needed.reduce((a, b) => a + b, 0));
   return {
     state: toGo ? "going" : "done",
     title: toGo ? `${countWord(toGo)} ${courseWord(toGo)} to go` : "Everything is done",
@@ -210,4 +211,12 @@ export function freeStretches(courses, start, end) {
   }
   if (total - cursor >= 7) stretches.push({ from: cursor, days: total - cursor });
   return stretches;
+}
+
+/** Where a specialisation stands under the current plan, including mandatory courses never taken. */
+export function standing(data, totals, spec) {
+  const { required, mandatoryNotTaken = [] } = data.specialisations[spec];
+  const { done, planned, mandatoryMissing } = totals.specs[spec];
+  const missing = [...mandatoryMissing.map((c) => c.name), ...mandatoryNotTaken];
+  return { done, planned, required, missing, complete: planned >= (required ?? 0) && missing.length === 0 };
 }

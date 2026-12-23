@@ -28,14 +28,15 @@ Every total on the page is counted from this file.
 | --- | --- |
 | `requiredTotal` | Minimum courses overall, currently 15. |
 | `maxTotal` | Maximum courses overall, currently 18. |
-| `countedSeparately` | Finished courses that are part of both limits but not listed, such as the Term 1 AI course. The page takes these off, so the listed courses need 14 to 17. |
-| `specialisations.OPS.required`, `.FIN.required` | Minimum courses for each specialisation, currently 6. `null` shows "Requirement not confirmed". |
+| `waw` | Compulsory WAW courses in the planner term, shown on the calendar only. |
+| `specialisations` | Name and minimum (6) for each. `mandatoryNotTaken` lists mandatory courses that were never taken. |
 | `planner` | The term shown in the planner, and the timeline's first and last day. |
 | `courses` | One line per course. |
 
 For each course:
 
-- `OPS` and `FIN`: `"mandatory"`, `"counts"` or `null`
+- `OPS`, `FIN`, `ECOM`, `ENT`, `MKT`, `LSTR`: `"mandatory"`, `"counts"`, or left out
+- `compulsory`: `true` for a course everyone takes. It counts overall, never towards a specialisation
 - `status`: `"done"`, `"keep"`, `"undecided"` or `"drop"`
 - `start` and `end`: `YYYY-MM-DD`, needed for planner-term courses
 - `id`: unique, and best left unchanged, because saved choices use it

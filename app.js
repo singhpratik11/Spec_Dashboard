@@ -1,6 +1,6 @@
 import {
-  SPECS, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord,
-  countsTwice, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
+  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord,
+  standing, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
 } from "./logic.js";
 
 const STORE_KEY = "mba-tracker";
@@ -24,8 +24,9 @@ const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "shor
 const formatDate = (text) => dayMonth.format(parseLocalDate(text));
 const formatRange = (start, end) => start.slice(0, 7) === end.slice(0, 7)
   ? `${Number(start.slice(8))} to ${formatDate(end)}` : `${formatDate(start)} to ${formatDate(end)}`;
-const isBoth = (course) => SPECS.every((s) => course[s]);
 const colour = (course) => (SPECS.find((s) => course[s]) ?? "none").toLowerCase();
+/** The third stack: the specialisation worth watching beside the two being taken. */
+const EXTRA = TRACKED[0];
 const specName = (spec) => data.specialisations[spec].name;
 
 // Storage can be blocked or full. The page keeps working either way.
@@ -64,10 +65,11 @@ function segmented({ name, legend, hideLegend, options, value, onChange }) {
 }
 
 function countsFor(course) {
-  const specs = SPECS.filter((s) => course[s]);
-  if (!specs.length) return "Neither";
-  const names = joinNames(specs.map(specName));
-  return specs.some((s) => course[s] === "mandatory") ? `${names}, mandatory` : names;
+  if (course.compulsory) return "Compulsory, counts overall only";
+  const specs = [...SPECS, EXTRA].filter((s) => course[s]);
+  return specs.length
+    ? specs.map((s) => (course[s] === "mandatory" ? `${specName(s)} (mandatory)` : specName(s))).join(", ")
+    : "Overall only";
 }
 
 function renderHero(courses, totals) {
@@ -82,74 +84,79 @@ function renderHero(courses, totals) {
     el("span", {}, el("b", {}, String(totals.planned)), ` planned, ${max} maximum`),
     el("span", {}, el("b", {}, String(totals.planned * data.creditsPerCourse)), " credits planned"));
 
-  const separate = data.countedSeparately;
-  const doubled = countsTwice(courses);
+  const compulsory = courses.filter((c) => c.compulsory).map((c) => c.name.split(":")[0]);
+  const extra = standing(data, totals, EXTRA);
+  const reachable = extra.planned >= extra.required && !data.specialisations[EXTRA].mandatoryNotTaken && !extra.complete;
   $("notes").replaceChildren(
-    doubled.length ? el("p", {}, `${joinNames(doubled.map((c) => c.name.split(":")[0]))} counts in both. Double counting still needs confirming.`) : "",
-    separate.courses ? el("p", {}, `Your ${separate.name} is done and not shown. With it, the limits are ${data.requiredTotal} and ${data.maxTotal}.`) : "");
+    el("p", {}, extra.complete ? `This plan also completes ${specName(EXTRA)}. You can take two specialisations at most.`
+      : reachable ? `Keep ${joinNames(extra.missing)} and you complete ${specName(EXTRA)} too. You can take two specialisations at most.` : ""),
+    compulsory.length ? el("p", {}, `${joinNames(compulsory)} is compulsory, so it counts overall but not towards a specialisation.`) : "");
 }
 
 /** Which brick each course was last time, so only bricks that change move. */
 let lastBricks = null;
 
-/** Two stacks on a shared base. Height is the count, so the minimum is a line across both. */
+/** One stack per specialisation. Height is the count, so the minimum is a line across them. */
 function renderStacks(courses, totals) {
   const bricks = new Map();
-  const place = (node, row, column) => {
-    node.style.gridArea = `${row} / ${column}`;
-    return node;
-  };
-  const brick = (c, spec, order) => {
-    const mandatory = Boolean(spec) && c[spec] === "mandatory";
-    const broken = mandatory && (c.status === "drop" || c.status === "undecided");
-    const words = [mandatory ? "Mandatory" : "", c.status === "done" ? "" : mandatory ? STATE[c.status].toLowerCase() : STATE[c.status]].filter(Boolean).join(", ");
-    bricks.set(c.id, c.status);
-    const moved = lastBricks === null || lastBricks.get(c.id) !== c.status;
-    const node = el("li", { className: `brick ${c.status}${broken ? " broken" : ""}${moved ? " land" : ""}` },
-      el("b", {}, c.name), words ? el("small", {}, words) : null,
-      c.status === "done" ? el("span", { className: "sr" }, ", done") : null);
-    node.style.setProperty("--i", lastBricks === null ? order : 0);
+  const shown = [...SPECS, EXTRA];
+  const place = (node, row) => {
+    node.style.gridRow = String(row);
     return node;
   };
   const weight = { done: 0, keep: 1, drop: 2, undecided: 3 };
-  const pile = (own, spec) => own
-    .filter((c) => c.status !== "drop" || (spec && c[spec] === "mandatory"))
-    .sort((a, b) => weight[a.status] - weight[b.status] || (b[spec] === "mandatory") - (a[spec] === "mandatory") || a.term - b.term);
+  const rank = (c, spec) => weight[c.status] * 2 + (c[spec] === "mandatory" ? 0 : 1);
+  const piles = shown.map((spec) => courses
+    .filter((c) => c[spec] && (c.status !== "drop" || c[spec] === "mandatory"))
+    .sort((a, b) => rank(a, spec) - rank(b, spec) || a.term - b.term));
 
-  const base = countsTwice(courses);
-  const piles = SPECS.map((spec) => pile(courses.filter((c) => c[spec] && !isBoth(c)), spec));
-  const required = SPECS.map((s) => data.specialisations[s].required);
+  const required = shown.map((s) => data.specialisations[s].required);
   const line = required[0] !== null && required.every((r) => r === required[0]) ? required[0] : null;
-  const levels = Math.max(line ?? 0, ...piles.map((p) => p.length + base.length));
+  const levels = Math.max(line ?? 0, ...piles.map((p) => p.length));
   const row = (level) => 2 + levels - level + (line !== null && level <= line ? 1 : 0);
 
-  const heads = SPECS.map((spec, i) => {
-    const t = totals.specs[spec];
-    const need = data.specialisations[spec].required;
-    const risk = t.mandatoryMissing.length > 0 || (need !== null && t.planned < need);
-    return place(el("div", { className: `stack-head ${spec.toLowerCase()}` },
-      el("h3", { id: `stack-${spec}` }, specName(spec)),
-      el("p", {}, el("b", { className: risk ? "risk" : "" }, risk ? "At risk" : "On track"),
-        `, ${t.done} done, ${t.planned} planned`)), 1, i + 1);
-  });
-  const pair = el("div", { className: "pair" }, heads,
-    SPECS.map((spec, i) => el("ul", { className: spec.toLowerCase(), "aria-labelledby": `stack-${spec}` },
-      i === 0 ? base.map((c, n) => {
-        bricks.set(c.id, c.status);
-        const node = el("li", { className: `brick base ${c.status}${lastBricks === null ? " land" : ""}` },
-          el("b", {}, c.name.split(":")[0]),
-          el("small", {}, `${SPECS.every((s) => c[s] === "mandatory") ? "Mandatory" : "Counts"} in both${c.status === "done" ? "" : `, ${STATE[c.status].toLowerCase()}`}`));
-        node.style.setProperty("--i", n);
-        return place(node, row(n + 1), "1 / auto / -1");
-      }) : null,
-      piles[i].map((c, n) => place(brick(c, spec, base.length + n), row(base.length + n + 1), i + 1)))),
-    line === null ? null : place(el("p", { className: "minimum" }, el("span", {}, `Minimum ${line}`)), row(line) - 1, "1 / auto / -1"));
+  const brick = (c, spec, level) => {
+    const key = `${spec}:${c.id}`;
+    const mandatory = c[spec] === "mandatory";
+    const counted = c.status === "done" || c.status === "keep";
+    const broken = mandatory && !counted && SPECS.includes(spec);
+    const status = c.status === "done" ? "" : STATE[c.status];
+    const words = mandatory ? `Mandatory${status ? `, ${status.toLowerCase()}` : ""}` : status;
+    bricks.set(key, c.status);
+    const moved = lastBricks !== null && lastBricks.get(key) !== c.status;
+    return place(el("li", { className: `brick ${c.status}${broken ? " broken" : ""}${moved ? " land" : ""}` },
+      el("div", {}, el("b", {}, c.name), words ? el("small", {}, words) : null,
+        c.status === "done" ? el("span", { className: "sr" }, ", done") : null),
+      counted ? el("span", { className: "level", "aria-hidden": "true" }, String(level)) : null), row(level));
+  };
 
-  const others = pile(courses.filter((c) => !SPECS.some((s) => c[s])), null);
-  $("stacks").replaceChildren(pair, el("div", { className: "other" },
-    el("div", { className: "stack-head none" }, el("h3", { id: "stack-none" }, "Neither"), el("p", {}, "Counts overall only")),
-    el("ul", { className: "none", "aria-labelledby": "stack-none" }, others.map((c, n) => brick(c, null, n)))));
+  $("stacks").replaceChildren(...shown.map((spec, i) => {
+    const { done, planned, complete } = standing(data, totals, spec);
+    const extra = spec === EXTRA;
+    const tone = extra ? "none" : spec.toLowerCase();
+    const say = extra ? (complete ? "Complete too" : "Not complete") : complete ? "On track" : "At risk";
+    return el("section", { className: `stack ${tone}`, "aria-labelledby": `stack-${spec}` },
+      place(el("div", { className: "stack-head" },
+        el("h3", { id: `stack-${spec}` }, specName(spec)),
+        el("p", {}, el("b", { className: complete || extra ? "" : "risk" }, say), `, ${done} done, ${planned} planned`)), 1),
+      el("ul", { "aria-labelledby": `stack-${spec}` }, piles[i].map((c, n) => brick(c, spec, n + 1))),
+      line === null ? null : place(el("p", { className: "minimum" }, el("span", {}, `Minimum ${line}`)), row(line) - 1));
+  }));
   lastBricks = bricks;
+
+  // Everything not in a stack, so no course is ever missing from this view.
+  const rest = courses.filter((c) => !shown.some((s) => c[s]) && c.status !== "drop");
+  $("rest").replaceChildren(
+    el("h3", {}, "Counts overall only"),
+    el("ul", {}, rest.map((c) => el("li", { className: `chip ${c.status}` }, el("b", {}, c.name),
+      el("small", {}, c.compulsory ? "Compulsory, done" : STATE[c.status])))));
+  $("others").replaceChildren(
+    el("h3", {}, "Other specialisations"),
+    el("ul", {}, TRACKED.slice(1).map((spec) => {
+      const { done, required: need, missing, complete } = standing(data, totals, spec);
+      return el("li", {}, el("b", {}, specName(spec)), el("span", {}, `${done} of ${need} done`),
+        el("span", {}, complete ? "Complete" : missing.length ? `Mandatory not taken: ${joinNames(missing)}` : "Mandatory courses covered"));
+    })));
 }
 
 function renderLive(courses, totals) {
@@ -207,8 +214,9 @@ function renderTimeline(courses) {
     const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * 7);
     return place(el("span", { className: "week", "aria-hidden": "true" }, dayMonth.format(day)), { at: percent(i * 7) });
   });
-  const free = freeStretches(term, start, end).map(({ from, days }) =>
-    place(el("li", { className: "free" }, days % 7 === 0 ? `${countWord(days / 7)} free week${days === 7 ? "" : "s"}` : `${days} free days`),
+  const waw = data.waw ?? [];
+  const free = freeStretches([...term, ...waw], start, end).map(({ from, days }) =>
+    place(el("li", { className: "free" }, `Free for ${days} days`),
       { at: percent(from), len: percent(days) }));
   const slots = overlapGroups(term).flatMap((group) => group.map((c, lane) => {
     const from = daysBetween(first, parseLocalDate(c.start));
@@ -221,21 +229,25 @@ function renderTimeline(courses) {
           endsAfter(c, job) ? el("span", { className: "late" }, "After job start") : null)),
       { at: percent(from), len: percent(daysBetween(parseLocalDate(c.start), parseLocalDate(c.end)) + 1), lane, of: group.length });
   }));
+  const wawSlots = waw.map((w) => place(
+    el("li", { className: "slot waw" }, el("b", {}, w.name),
+      el("span", {}, `WAW, ${formatRange(w.start, w.end)}`, endsAfter(w, job) ? el("span", { className: "late" }, "After job start") : null)),
+    { at: percent(daysBetween(first, parseLocalDate(w.start))), len: percent(daysBetween(parseLocalDate(w.start), parseLocalDate(w.end)) + 1), lane: 0, of: 1 }));
   const line = jobDay >= 0 && jobDay < total
     ? place(el("div", { className: jobDay > total * 0.8 ? "job-line flip" : "job-line", "aria-hidden": "true" },
       el("span", {}, "Job", el("span", { className: "more" }, ` starts ${dayMonth.format(job)}`))), { at: percent(jobDay) })
     : null;
   $("timeline").replaceChildren(el("div", { className: "cal" },
-    el("div", { className: "cal-in" }, weeks, line, el("ul", {}, slots, free))));
+    el("div", { className: "cal-in" }, weeks, line, el("ul", { className: "electives" }, slots), el("ul", { className: "waws", "aria-label": "Compulsory WAW courses" }, wawSlots), el("ul", {}, free))));
 
-  const active = term.filter((c) => c.status !== "drop");
+  const active = [...term.filter((c) => c.status !== "drop"), ...waw];
   const late = active.filter((c) => endsAfter(c, job));
   const clashes = overlapGroups(term).filter((g) => g.filter((c) => c.status === "keep" || c.status === "done").length > 1);
   const shared = overlapGroups(term).filter((g) => g.length > 1);
   const note = job
     ? late.length ? `${countWord(late.length)} course${late.length === 1 ? " ends" : "s end"} after your job starts.` : "Every course ends before your job starts."
     : clashes.length ? `${joinNames(clashes[0].map((c) => c.name))} overlap, and you plan to take both.`
-    : shared.length ? `${countWord(shared.length)} ${shared.length === 1 ? "group" : "groups"} of courses share the same dates.`
+    : shared.length ? `${countWord(shared.length)} ${shared.length === 1 ? "group" : "groups"} of electives share the same dates. WAW courses are compulsory.`
     : "No courses overlap.";
   $("job-note").textContent = note;
   $("job-note").className = late.length || (!job && clashes.length) ? "sub late" : "sub";
@@ -259,7 +271,7 @@ function renderFilters() {
   const update = (key) => (value) => { state[key] = value; renderList(current()); };
   $("filter-spec").replaceChildren(segmented({
     name: "spec", legend: "Specialisation", value: state.spec, onChange: update("spec"),
-    options: [["all", "All"], ...SPECS.map((s) => [s, data.specialisations[s].name]), ["neither", "Neither"]],
+    options: [["all", "All"], ...SPECS.map((s) => [s, data.specialisations[s].name]), [EXTRA, "E-Com"], ["neither", "Neither"]],
   }));
   $("filter-term").replaceChildren(segmented({
     name: "term", legend: "Term", value: state.term, onChange: update("term"),
