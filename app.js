@@ -144,7 +144,7 @@ function renderOthers(courses, totals) {
   const { term } = data.planner;
   const plan = { done: "Done", keep: "you plan to take it", undecided: "you are undecided", drop: "dropped in your plan" };
   $("others").replaceChildren(...TRACKED.map((spec) => {
-    const { done, required, complete } = standing(data, totals, spec);
+    const { done } = totals.specs[spec];
     const taken = courses.filter((c) => c[spec] && c.status === "done");
     const mandatory = [
       ...courses.filter((c) => c[spec] === "mandatory").map((c) => ({
@@ -156,7 +156,7 @@ function renderOthers(courses, totals) {
     ];
     return el("section", { className: "other", "aria-labelledby": `other-${spec}` },
       el("h3", { id: `other-${spec}` }, specName(spec)),
-      el("p", { className: "other-count" }, `${done} of ${required} done`, complete ? ", complete with this plan" : ""),
+      el("p", { className: "other-count" }, `${done} ${done === 1 ? "course" : "courses"} done`),
       el("h4", {}, mandatory.length === 1 ? "Mandatory course" : "Mandatory courses"),
       el("ul", {}, mandatory.map((m) => el("li", { className: `must ${m.tone}` }, el("b", {}, m.name), el("small", {}, m.text)))),
       el("h4", {}, "Courses done"),
