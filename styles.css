@@ -1,4 +1,4 @@
-/* The degree as stacks of courses, one stack per specialisation. */
+/* The degree as lanes of courses. Green means done, everywhere. */
 :root {
   color-scheme: light dark;
   --page: #ffffff;
@@ -8,14 +8,18 @@
   --line-strong: #74827b;
   --ink: #101a16;
   --muted: #4b5a53;
-  --ops: #0f4a3c;
-  --ops-fill: #0f4a3c;
+  --done: #1c7048;
+  --on-done: #ffffff;
+  --done-ink: #1c7048;
+  --edge: #8b9892;
+  --ops: #1d4f86;
+  --ops-fill: #1d4f86;
   --on-ops: #ffffff;
-  --ops-soft: #e3efea;
+  --ops-soft: #e2ecf8;
   --fin: #7a5000;
   --fin-fill: #ffc845;
   --on-fin: #101a16;
-  --fin-soft: #fff4d6;
+  --fin-soft: #fff0c9;
   --none: #56635d;
   --none-fill: #cfd8d3;
   --on-none: #101a16;
@@ -35,10 +39,14 @@
     --line-strong: #7f8f87;
     --ink: #f1f5f2;
     --muted: #a9b7b0;
-    --ops: #5fc9a8;
-    --ops-fill: #4db894;
+    --done: #58c08d;
+    --on-done: #0b1512;
+    --done-ink: #58c08d;
+    --edge: #75857d;
+    --ops: #8dbdf0;
+    --ops-fill: #8dbdf0;
     --on-ops: #0b1512;
-    --ops-soft: #16302a;
+    --ops-soft: #1a2b3e;
     --fin: #ffc845;
     --fin-fill: #ffc845;
     --on-fin: #101a16;
@@ -85,51 +93,62 @@ h2 { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em
 .sub { margin-top: 4px; color: var(--muted); }
 
 /* Verdict */
-#verdict { font-size: clamp(50px, 14.4vw, 84px); font-weight: 750; line-height: .92; letter-spacing: -.05em; text-wrap: balance; }
+#verdict { font-size: clamp(50px, 14.4vw, 84px); font-weight: 750; line-height: .92; letter-spacing: -.032em; text-wrap: balance; }
 .detail { margin-top: 14px; font-size: 19px; line-height: 1.35; text-wrap: pretty; }
 .hero.risk #verdict { color: var(--risk); }
 .facts { display: flex; flex-wrap: wrap; gap: 2px 22px; margin-top: 12px; color: var(--muted); }
 .facts b { color: var(--ink); }
 
-/* Stacks */
-.stacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; margin-top: 24px; }
-.stack, .stack ul { display: contents; }
-.stack.ops > *, .stack.ops li { grid-column: 1; }
-.stack.fin > *, .stack.fin li { grid-column: 2; }
-.stack.none { display: grid; grid-column: 1 / -1; gap: 4px; margin-top: 24px; --h: 44px; }
-.stack-head { padding-bottom: 8px; }
-.stack-head h3 { font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; color: var(--c); }
-.stack-head p { font-size: 15px; line-height: 1.3; color: var(--muted); }
-.stack-head b { color: var(--ink); }
-.stack-head b.risk { color: var(--risk); }
-.brick {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; min-height: var(--h); padding: 4px 10px;
-  border-radius: 5px; background: var(--fill); color: var(--on); font-size: 14px; line-height: 1.15;
+/* Lanes: the soft colour says which specialisation, green says done. */
+.lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 5px 8px; margin-top: 24px; }
+.lane { min-width: 0; padding: 14px 8px 8px; border-radius: 10px; background: var(--soft); }
+.lane.ops, .lane.fin { display: grid; grid-row: 1 / span var(--depth); grid-template-rows: subgrid; }
+.lane.ops ul, .lane.fin ul { display: grid; grid-row: 2 / -1; grid-template-rows: subgrid; }
+.lane.none { grid-column: 1 / -1; margin-top: 8px; }
+.lane.none ul { display: grid; gap: 5px; }
+.lane-head { padding: 0 4px 9px; font-size: 15px; line-height: 1.3; }
+.lane-head h3 { font-size: 20px; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: var(--c); }
+.lane-count { margin-top: 4px; font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -.03em; }
+.lane-head .risk { color: var(--risk); font-weight: 650; }
+.block {
+  position: relative; display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: var(--h); padding: 5px 10px;
+  border: 2px solid transparent; border-radius: 6px; font-size: 14px; line-height: 1.15;
 }
-.brick b { font-weight: 600; }
-.brick small { display: block; font-size: 13px; line-height: 1.2; }
-.level { font-size: 15px; font-weight: 700; }
-.brick.keep { background: var(--soft); color: var(--ink); border: 2px dashed var(--c); }
-.brick.undecided, .brick.drop { background: transparent; border: 1.5px solid var(--line); color: var(--muted); }
-.brick.broken { background: var(--risk-soft); border: 2px solid var(--risk); color: var(--risk); }
-.minimum { padding-block: 5px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.block b { font-weight: 600; }
+.block small { font-size: 13px; line-height: 1.25; }
+.block.done { background: var(--done); color: var(--on-done); padding-right: 30px; }
+.block.done::after {
+  content: ""; position: absolute; right: 12px; top: 50%; width: 7px; height: 13px; margin-top: -9px;
+  border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+.block.keep { background: var(--page); border: 2px dashed var(--done); }
+.block.undecided { border: 1.5px solid var(--edge); color: var(--muted); }
+.block.drop { color: var(--muted); }
+.block.drop b { text-decoration: line-through; }
+.block.open, .block.broken { background: var(--risk-soft); border: 2px solid var(--risk); color: var(--risk); }
+.block.broken b { text-decoration: none; }
+.minimum { display: flex; align-items: center; gap: 8px; padding-block: 3px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .minimum::before, .minimum::after { content: ""; flex: 1; height: 2px; background: var(--ink); }
-.land { animation: land .45s var(--ease); }
-@keyframes land { from { opacity: 0; transform: translateY(-22px); } }
+.land { animation: land .4s var(--ease); }
+@keyframes land { from { opacity: 0; transform: translateY(-14px); } }
 
-/* Everything outside the three stacks */
-.under { display: grid; gap: 28px; }
-.under h3 { font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
-.rest ul { display: grid; gap: 4px; margin-top: 8px; }
-.chip { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 5px 12px; border-radius: 5px; background: var(--none-soft); font-size: 15px; line-height: 1.2; }
-.chip b { font-weight: 600; }
-.chip small { flex: none; font-size: 14px; color: var(--muted); }
-.chip.undecided { background: transparent; border: 1.5px solid var(--line); color: var(--muted); }
-.others li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding-block: 9px; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.35; }
-.others li:last-child { border-bottom: 0; }
-.others li span:last-child { grid-column: 1 / -1; color: var(--muted); }
-.notes p:first-child { color: var(--ink); font-size: 17px; font-weight: 600; }
-.notes { display: grid; gap: 6px; margin-top: 14px; font-size: 15px; line-height: 1.35; color: var(--muted); }
+/* Other specialisations */
+.others { display: grid; gap: 28px 32px; margin-top: 18px; }
+.other h3 { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+.other-count { font-size: 17px; font-weight: 600; }
+.other h4 { margin: 14px 0 6px; font-size: 15px; font-weight: 500; color: var(--muted); }
+.must { padding: 9px 12px; border-radius: 6px; font-size: 15px; line-height: 1.25; }
+.must + .must { margin-top: 5px; }
+.must b { display: block; font-weight: 600; }
+.must small { font-size: 15px; }
+.must.done { background: var(--done); color: var(--on-done); }
+.must.ahead { background: var(--fin-soft); }
+.must.missed { background: var(--risk-soft); color: var(--risk); }
+.taken li { position: relative; padding: 4px 0 4px 22px; font-size: 16px; line-height: 1.3; }
+.taken li::before {
+  content: ""; position: absolute; left: 4px; top: 7px; width: 6px; height: 11px;
+  border: solid var(--done-ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
 
 /* Buttons and fields */
 .button {
@@ -215,11 +234,10 @@ label span { font-weight: 400; color: var(--muted); }
   .planner { margin-inline: 0; padding: 24px; border-radius: 8px; }
   .live { margin-inline: -24px; padding-inline: 24px; }
   .row { grid-template-columns: minmax(0, 1fr) 276px; align-items: center; }
-  .stacks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stack.none { display: contents; --h: inherit; }
-  .stack.none > *, .stack.none li { grid-column: 3; }
-  .under { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
-  .brick { font-size: 15px; padding-inline: 12px; }
+  .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lane.none { grid-column: 3; grid-row: 1 / span var(--depth); margin-top: 0; }
+  .block { font-size: 15px; }
+  .others { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job { width: auto; }
   .job-row input { width: 180px; }
   .filters { grid-template-columns: minmax(0, 1fr) auto; }
@@ -247,7 +265,7 @@ label span { font-weight: 400; color: var(--muted); }
   .filters > :first-child { grid-column: auto; }
 }
 
-/* Verdict, stacks and planner share the first screen, so a choice and its effect are seen together. */
+/* Verdict, lanes and planner share the first screen, so a choice and its effect are seen together. */
 @media (min-width: 1080px) {
   :root { --h: clamp(42px, 5.3vh, 60px); }
   .grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 56px 32px; }
@@ -258,10 +276,11 @@ label span { font-weight: 400; color: var(--muted); }
   .live { position: static; margin: 10px 0 0; padding: 0 0 12px; }
   .live .nums { display: none; }
 }
-@media (min-width: 1440px) { #verdict { font-size: 104px; } .brick { font-size: 16px; } }
+@media (min-width: 1080px) { .others { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1440px) { #verdict { font-size: 104px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) {
   .segmented input:checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; }
-  .brick { border: 1px solid; }
+  .block { border: 1px solid; }
 }
 @media (max-width: 639px) { .cal .slot { padding: 7px 5px 7px 6px; font-size: 13px; } .cal .slot b { font-size: 13px; letter-spacing: -.035em; } }

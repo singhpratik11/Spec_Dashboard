@@ -218,7 +218,7 @@ export function freeStretches(courses, start, end) {
 export function standing(data, totals, spec) {
   const { required, mandatoryNotTaken = [] } = data.specialisations[spec];
   const { done, planned, mandatoryMissing } = totals.specs[spec];
-  const missing = [...mandatoryMissing.map((c) => c.name), ...mandatoryNotTaken];
+  const missing = [...mandatoryMissing, ...mandatoryNotTaken].map((c) => c.name);
   return { done, planned, required, missing, complete: planned >= (required ?? 0) && missing.length === 0 };
 }
 

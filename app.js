@@ -25,7 +25,7 @@ const formatDate = (text) => dayMonth.format(parseLocalDate(text));
 const formatRange = (start, end) => start.slice(0, 7) === end.slice(0, 7)
   ? `${Number(start.slice(8))} to ${formatDate(end)}` : `${formatDate(start)} to ${formatDate(end)}`;
 const colour = (course) => (SPECS.find((s) => course[s]) ?? "none").toLowerCase();
-/** The third stack: the specialisation worth watching beside the two being taken. */
+/** Named in the list and filters beside the two being taken. */
 const EXTRA = TRACKED[0];
 const specName = (spec) => data.specialisations[spec].name;
 
@@ -84,79 +84,84 @@ function renderHero(courses, totals) {
     el("span", {}, el("b", {}, String(totals.planned)), ` planned, ${max} maximum`),
     el("span", {}, el("b", {}, String(totals.planned * data.creditsPerCourse)), " credits planned"));
 
-  const compulsory = courses.filter((c) => c.compulsory).map((c) => c.name.split(":")[0]);
-  const extra = standing(data, totals, EXTRA);
-  const reachable = extra.planned >= extra.required && !data.specialisations[EXTRA].mandatoryNotTaken && !extra.complete;
-  $("notes").replaceChildren(
-    el("p", {}, extra.complete ? `This plan also completes ${specName(EXTRA)}. You can take two specialisations at most.`
-      : reachable ? `Keep ${joinNames(extra.missing)} and you complete ${specName(EXTRA)} too. You can take two specialisations at most.` : ""),
-    compulsory.length ? el("p", {}, `${joinNames(compulsory)} is compulsory, so it counts overall but not towards a specialisation.`) : "");
 }
 
-/** Which brick each course was last time, so only bricks that change move. */
-let lastBricks = null;
+/** Each course's last status, so only blocks that change move. */
+let lastBlocks = null;
 
-/** One stack per specialisation. Height is the count, so the minimum is a line across them. */
-function renderStacks(courses, totals) {
-  const bricks = new Map();
-  const shown = [...SPECS, EXTRA];
-  const place = (node, row) => {
-    node.style.gridRow = String(row);
-    return node;
+/** Two lanes for the specialisations being taken, one for everything else. Green always means done. */
+function renderLanes(courses, totals) {
+  const seen = new Map();
+  const weight = { done: 0, keep: 1, undecided: 2, drop: 3 };
+  const counted = (c) => c.status === "done" || c.status === "keep";
+
+  const block = (c, spec) => {
+    const mandatory = c.compulsory ? "Compulsory" : spec && c[spec] === "mandatory" ? "Mandatory" : "";
+    const words = mandatory ? `${mandatory}, ${STATE[c.status].toLowerCase()}` : STATE[c.status];
+    seen.set(c.id, c.status);
+    const moved = lastBlocks !== null && lastBlocks.get(c.id) !== c.status;
+    return el("li", { className: `block ${c.status}${spec && mandatory && !counted(c) ? " broken" : ""}${moved ? " land" : ""}` },
+      el("b", {}, c.name.split(":")[0]), el("small", {}, words));
   };
-  const weight = { done: 0, keep: 1, drop: 2, undecided: 3 };
-  const rank = (c, spec) => weight[c.status] * 2 + (c[spec] === "mandatory" ? 0 : 1);
-  const piles = shown.map((spec) => courses
-    .filter((c) => c[spec] && (c.status !== "drop" || c[spec] === "mandatory"))
-    .sort((a, b) => rank(a, spec) - rank(b, spec) || a.term - b.term));
-
-  const required = shown.map((s) => data.specialisations[s].required);
-  const line = required[0] !== null && required.every((r) => r === required[0]) ? required[0] : null;
-  const levels = Math.max(line ?? 0, ...piles.map((p) => p.length));
-  const row = (level) => 2 + levels - level + (line !== null && level <= line ? 1 : 0);
-
-  const brick = (c, spec, level) => {
-    const key = `${spec}:${c.id}`;
-    const mandatory = c[spec] === "mandatory";
-    const counted = c.status === "done" || c.status === "keep";
-    const broken = mandatory && !counted && SPECS.includes(spec);
-    const status = c.status === "done" ? "" : STATE[c.status];
-    const words = mandatory ? `Mandatory${status ? `, ${status.toLowerCase()}` : ""}` : status;
-    bricks.set(key, c.status);
-    const moved = lastBricks !== null && lastBricks.get(key) !== c.status;
-    return place(el("li", { className: `brick ${c.status}${broken ? " broken" : ""}${moved ? " land" : ""}` },
-      el("div", {}, el("b", {}, c.name), words ? el("small", {}, words) : null,
-        c.status === "done" ? el("span", { className: "sr" }, ", done") : null),
-      counted ? el("span", { className: "level", "aria-hidden": "true" }, String(level)) : null), row(level));
+  const lane = (spec, own) => {
+    const { done, planned, required, missing, complete } = standing(data, totals, spec);
+    const lacking = (c) => c[spec] === "mandatory" && !counted(c);
+    const inside = own.filter((c) => counted(c) || lacking(c));
+    const open = Math.max(0, (required ?? 0) - inside.length);
+    const rows = [
+      ...inside.map((c) => block(c, spec)),
+      ...Array.from({ length: open }, () => el("li", { className: "block open" }, el("b", {}, "One more needed"))),
+    ];
+    // The line sits after the minimum, or after everything that counts when that is less.
+    if (required) rows.splice(required, 0, el("li", { className: "minimum" }, el("span", {}, `Minimum ${required}`)));
+    rows.push(...own.filter((c) => !counted(c) && !lacking(c)).map((c) => block(c, spec)));
+    const note = done >= required && complete ? "Complete"
+      : complete ? `On track, ${planned - done} planned`
+      : missing.length ? `At risk, ${joinNames(missing)} missing` : `At risk, ${required - planned} short`;
+    return { spec, rows, name: specName(spec), tone: spec.toLowerCase(), risk: !complete, note, count: required ? `${done} of ${required} done` : `${done} done` };
   };
 
-  $("stacks").replaceChildren(...shown.map((spec, i) => {
-    const { done, planned, complete } = standing(data, totals, spec);
-    const extra = spec === EXTRA;
-    const tone = extra ? "none" : spec.toLowerCase();
-    const say = extra ? (complete ? "Complete too" : "Not complete") : complete ? "On track" : "At risk";
-    return el("section", { className: `stack ${tone}`, "aria-labelledby": `stack-${spec}` },
-      place(el("div", { className: "stack-head" },
-        el("h3", { id: `stack-${spec}` }, specName(spec)),
-        el("p", {}, el("b", { className: complete || extra ? "" : "risk" }, say), `, ${done} done, ${planned} planned`)), 1),
-      el("ul", { "aria-labelledby": `stack-${spec}` }, piles[i].map((c, n) => brick(c, spec, n + 1))),
-      line === null ? null : place(el("p", { className: "minimum" }, el("span", {}, `Minimum ${line}`)), row(line) - 1));
+  const sorted = [...courses].sort((a, b) => weight[a.status] - weight[b.status] || a.term - b.term);
+  const lanes = SPECS.map((spec) => lane(spec, sorted.filter((c) => c[spec])));
+  const extra = sorted.filter((c) => !SPECS.some((s) => c[s]));
+  lanes.push({
+    spec: "extra", rows: extra.map((c) => block(c, null)), name: "Additional", tone: "none", risk: false,
+    note: "Count towards the total only", count: `${extra.filter((c) => c.status === "done").length} done`,
+  });
+  const depth = Math.max(...lanes.slice(0, SPECS.length).map((l) => l.rows.length)) + 1;
+  $("lanes").style.setProperty("--depth", depth);
+  $("lanes").replaceChildren(...lanes.map((l) => el("section", { className: `lane ${l.tone}`, "aria-labelledby": `lane-${l.spec}` },
+    el("div", { className: "lane-head" },
+      el("h3", { id: `lane-${l.spec}` }, l.name),
+      el("p", { className: "lane-count" }, l.count),
+      el("p", { className: l.risk ? "risk" : "" }, l.note)),
+    el("ul", {}, l.rows))));
+  lastBlocks = seen;
+}
+
+/** Specialisations not being taken: what is done, and what happened to each mandatory course. */
+function renderOthers(courses, totals) {
+  const { term } = data.planner;
+  const plan = { done: "Done", keep: "you plan to take it", undecided: "you are undecided", drop: "dropped in your plan" };
+  $("others").replaceChildren(...TRACKED.map((spec) => {
+    const { done, required, complete } = standing(data, totals, spec);
+    const taken = courses.filter((c) => c[spec] && c.status === "done");
+    const mandatory = [
+      ...courses.filter((c) => c[spec] === "mandatory").map((c) => ({
+        name: c.name, tone: c.status === "done" ? "done" : "ahead",
+        text: c.status === "done" ? "Done" : `Scheduled in Term ${c.term}, ${plan[c.status]}` })),
+      ...(data.specialisations[spec].mandatoryNotTaken ?? []).map((c) => ({
+        name: c.name, tone: c.term < term ? "missed" : "ahead",
+        text: c.term < term ? `Missed in Term ${c.term}` : `Scheduled in Term ${c.term}` })),
+    ];
+    return el("section", { className: "other", "aria-labelledby": `other-${spec}` },
+      el("h3", { id: `other-${spec}` }, specName(spec)),
+      el("p", { className: "other-count" }, `${done} of ${required} done`, complete ? ", complete with this plan" : ""),
+      el("h4", {}, mandatory.length === 1 ? "Mandatory course" : "Mandatory courses"),
+      el("ul", {}, mandatory.map((m) => el("li", { className: `must ${m.tone}` }, el("b", {}, m.name), el("small", {}, m.text)))),
+      el("h4", {}, "Courses done"),
+      el("ul", { className: "taken" }, taken.map((c) => el("li", {}, c.name))));
   }));
-  lastBricks = bricks;
-
-  // Everything not in a stack, so no course is ever missing from this view.
-  const rest = courses.filter((c) => !shown.some((s) => c[s]) && c.status !== "drop");
-  $("rest").replaceChildren(
-    el("h3", {}, "Counts overall only"),
-    el("ul", {}, rest.map((c) => el("li", { className: `chip ${c.status}` }, el("b", {}, c.name),
-      el("small", {}, c.compulsory ? "Compulsory, done" : STATE[c.status])))));
-  $("others").replaceChildren(
-    el("h3", {}, "Other specialisations"),
-    el("ul", {}, TRACKED.slice(1).map((spec) => {
-      const { done, required: need, missing, complete } = standing(data, totals, spec);
-      return el("li", {}, el("b", {}, specName(spec)), el("span", {}, `${done} of ${need} done`),
-        el("span", {}, complete ? "Complete" : missing.length ? `Mandatory not taken: ${joinNames(missing)}` : "Mandatory courses covered"));
-    })));
 }
 
 function renderLive(courses, totals) {
@@ -297,7 +302,8 @@ function render() {
   const courses = current();
   const totals = computeTotals(courses);
   renderHero(courses, totals);
-  renderStacks(courses, totals);
+  renderLanes(courses, totals);
+  renderOthers(courses, totals);
   renderLive(courses, totals);
   renderTimeline(courses);
   renderList(courses);

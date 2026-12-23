@@ -6,9 +6,9 @@
     "OPS": {"name": "Operations", "required": 6},
     "FIN": {"name": "Finance", "required": 6},
     "ECOM": {"name": "E-Commerce", "required": 6},
-    "ENT": {"name": "Entrepreneurship", "required": 6, "mandatoryNotTaken": ["Corporate Innovation & Venture Building"]},
-    "MKT": {"name": "Marketing", "required": 6, "mandatoryNotTaken": ["Advanced Marketing Strategy"]},
-    "LSTR": {"name": "LSTR", "required": 6, "mandatoryNotTaken": ["Future of Work and Jobs"]}
+    "ENT": {"name": "Entrepreneurship", "required": 6, "mandatoryNotTaken": [{"name": "Corporate Innovation & Venture Building", "term": 5}]},
+    "MKT": {"name": "Marketing", "required": 6, "mandatoryNotTaken": [{"name": "Advanced Marketing Strategy", "term": 5}]},
+    "LSTR": {"name": "LSTR", "required": 6, "mandatoryNotTaken": [{"name": "Future of Work and Jobs", "term": 4}]}
   },
   "planner": {"term": 6, "minElectives": 5, "start": "2027-01-04", "end": "2027-03-21"},
   "waw": [
