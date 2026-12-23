@@ -96,11 +96,14 @@ function renderLanes(courses, totals) {
   const counted = (c) => c.status === "done" || c.status === "keep";
 
   const block = (c, spec) => {
-    const mandatory = c.compulsory ? "Compulsory" : spec && c[spec] === "mandatory" ? "Mandatory" : "";
+    // In the third lane a course can still be mandatory for a specialisation not being taken.
+    const other = spec ? null : TRACKED.find((s) => c[s] === "mandatory");
+    const mandatory = c.compulsory ? "Compulsory" : spec && c[spec] === "mandatory" ? "Mandatory"
+      : other ? `Mandatory for ${specName(other)}` : "";
     const words = mandatory ? `${mandatory}, ${STATE[c.status].toLowerCase()}` : STATE[c.status];
     // The dot is tied to the last word, so it never wraps onto a line of its own.
     const [, start, last] = c.name.split(":")[0].match(/^(.*?)(\S+)$/);
-    const title = mandatory === "Mandatory" ? [start, el("span", { className: "dot" }, last)] : start + last;
+    const title = mandatory.startsWith("Mandatory") ? [start, el("span", { className: "dot" }, last)] : start + last;
     seen.set(c.id, c.status);
     const moved = lastBlocks !== null && lastBlocks.get(c.id) !== c.status;
     return el("li", { className: `block ${c.status}${spec && mandatory && !counted(c) ? " broken" : ""}${moved ? " land" : ""}` },
