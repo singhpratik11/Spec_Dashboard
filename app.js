@@ -102,13 +102,10 @@ function renderLanes(courses, totals) {
     const mandatory = c.compulsory ? "Compulsory" : spec && c[spec] === "mandatory" ? "Mandatory"
       : other ? `Mandatory for ${specName(other)}` : "";
     const words = mandatory ? `${mandatory}, ${STATE[c.status].toLowerCase()}` : STATE[c.status];
-    // The dot is tied to the last word, so it never wraps onto a line of its own.
-    const [, start, last] = c.name.split(":")[0].match(/^(.*?)(\S+)$/);
-    const title = mandatory.startsWith("Mandatory") ? [start, el("span", { className: "dot" }, last)] : start + last;
     seen.set(c.id, c.status);
     const moved = lastBlocks !== null && lastBlocks.get(c.id) !== c.status;
-    return el("li", { className: `block ${c.status}${spec && mandatory && !counted(c) ? " broken" : ""}${moved ? " land" : ""}` },
-      el("b", {}, title), el("small", {}, words));
+    return el("li", { className: `block ${c.status}${mandatory.startsWith("Mandatory") ? " mandatory" : ""}${spec && mandatory && !counted(c) ? " broken" : ""}${moved ? " land" : ""}` },
+      el("b", {}, c.name.split(":")[0]), el("small", {}, words));
   };
   const lane = (spec, own) => {
     const { done, planned, required, missing, complete } = standing(data, totals, spec);
@@ -133,7 +130,7 @@ function renderLanes(courses, totals) {
   const extra = sorted.filter((c) => !SPECS.some((s) => c[s]));
   lanes.push({
     spec: "extra", rows: extra.map((c) => block(c, null)), name: "Additional", tone: "none", risk: false,
-    note: "Count towards the total only", count: `${extra.filter((c) => c.status === "done").length} done`,
+    note: "For the total only", count: `${extra.filter((c) => c.status === "done").length} done`,
   });
   const depth = Math.max(...lanes.slice(0, SPECS.length).map((l) => l.rows.length)) + 1;
   $("lanes").style.setProperty("--depth", depth);
