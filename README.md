@@ -26,8 +26,10 @@ Every total on the page is counted from this file.
 
 | Field | Meaning |
 | --- | --- |
-| `requiredTotal` | Courses needed overall. My own count, currently 15. |
-| `specialisations.OPS.required`, `.FIN.required` | Courses each specialisation needs. `null` shows "Requirement not confirmed". Put a number here once confirmed. |
+| `requiredTotal` | Minimum courses overall, currently 15. |
+| `maxTotal` | Maximum courses overall, currently 18. |
+| `countedSeparately` | Finished courses that are part of both limits but not listed, such as the Term 1 AI course. The page takes these off, so the listed courses need 14 to 17. |
+| `specialisations.OPS.required`, `.FIN.required` | Minimum courses for each specialisation, currently 6. `null` shows "Requirement not confirmed". |
 | `planner` | The term shown in the planner, and the timeline's first and last day. |
 | `courses` | One line per course. |
 

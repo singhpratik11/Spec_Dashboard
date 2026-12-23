@@ -1,6 +1,6 @@
 import {
   SPECS, CHOICES, validateData, applyChoices, computeTotals, mandatoryWarnings, headline,
-  countsTwice, parseLocalDate, daysBetween, endsAfter, overlapGroups, filterCourses, joinNames,
+  countsTwice, courseLimits, parseLocalDate, daysBetween, endsAfter, overlapGroups, filterCourses, joinNames,
 } from "./logic.js";
 
 const STORE_KEY = "mba-tracker";
@@ -68,17 +68,19 @@ function specTags(course) {
   return tags.length ? tags : [el("span", { className: "muted" }, "Neither specialisation")];
 }
 
-function requirementText(spec, planned) {
+function requirementText(spec, done, planned) {
   const { required } = data.specialisations[spec];
   if (required === null) return "Requirement not confirmed";
-  return planned >= required ? `${required} needed, plan meets it` : `${required} needed, plan is ${required - planned} short`;
+  return done >= required ? `Minimum ${required}, met`
+    : planned >= required ? `Minimum ${required}, plan meets it` : `Minimum ${required}, plan is ${required - planned} short`;
 }
 
 function renderSummary(courses, totals) {
-  const required = data.requiredTotal;
+  const { min: required, max } = courseLimits(data);
+  const separate = data.countedSeparately;
   const credits = data.creditsPerCourse;
   const gap = totals.planned - required;
-  const versus = gap === 0 ? "exactly what you need" : gap > 0 ? `${gap} more than needed` : `${-gap} short`;
+  const versus = gap === 0 ? "exactly what you need" : gap > 0 ? `${gap} more than needed, maximum ${max}` : `${-gap} short`;
 
   const slots = Array.from({ length: Math.max(required, totals.planned) }, (_, i) =>
     el("span", {
@@ -91,6 +93,8 @@ function renderSummary(courses, totals) {
       el("strong", {}, `${totals.done} of ${required} courses done`),
       el("span", {}, `${totals.planned} planned, ${versus}`),
       el("span", { className: "muted" }, `${totals.done * credits} credits done, ${totals.planned * credits} planned`)),
+    separate.courses ? el("p", { className: "muted small" },
+      `Not counted here: ${separate.name}, done. With it, the overall minimum is ${data.requiredTotal} and the maximum ${data.maxTotal}.`) : "",
     el("div", { className: "slots", "aria-hidden": "true" }, slots));
 
   const figure = (n, word) => el("span", { className: "figure" }, el("b", {}, String(n)), word);
@@ -105,7 +109,7 @@ function renderSummary(courses, totals) {
       el("h3", {}, data.specialisations[spec].name),
       el("p", { className: "figures" }, figure(t.done, "done"), figure(t.planned, "planned")),
       el("p", { className: missing || short ? "state bad" : "state" }, text),
-      el("p", { className: "muted small" }, requirementText(spec, t.planned)));
+      el("p", { className: "muted small" }, requirementText(spec, t.done, t.planned)));
   });
 
   const unique = (key) => [...new Set(SPECS.flatMap((s) => totals.specs[s][key].map((c) => c.id)))].length;
@@ -142,6 +146,7 @@ function renderSpecs(courses, totals) {
 
 function renderLiveTotals(courses, totals) {
   const base = computeTotals(data.courses);
+  const { min, max } = courseLimits(data);
   const cell = (name, value, change, suffix, className = "") =>
     el("div", { className }, el("dt", {}, name),
       el("dd", {}, String(value), suffix ? el("small", {}, ` ${suffix}`) : null,
@@ -149,7 +154,7 @@ function renderLiveTotals(courses, totals) {
   const missing = (t) => new Set(SPECS.flatMap((s) => t.specs[s].mandatoryMissing.map((c) => c.id))).size;
 
   $("live-totals").replaceChildren(
-    cell("Planned", totals.planned, totals.planned - base.planned, `of ${data.requiredTotal}`),
+    cell("Planned", totals.planned, totals.planned - base.planned, `of ${min} to ${max}`),
     ...SPECS.map((s) => cell(data.specialisations[s].name, totals.specs[s].planned,
       totals.specs[s].planned - base.specs[s].planned, "", s.toLowerCase())),
     cell("Mandatory missing", missing(totals), missing(totals) - missing(base)));
@@ -160,8 +165,9 @@ function renderLiveTotals(courses, totals) {
       ? `Dropping ${course} breaks ${name}. It is mandatory.`
       : `${course} is undecided. ${name} needs it because it is mandatory.`;
   });
-  const short = data.requiredTotal - totals.planned;
-  if (short > 0) messages.push(`This plan is ${plural(short, "course")} short of ${data.requiredTotal}.`);
+  const short = min - totals.planned;
+  if (short > 0) messages.push(`This plan is ${plural(short, "course")} short of the minimum, ${min}.`);
+  if (totals.planned > max) messages.push(`This plan is ${plural(totals.planned - max, "course")} over the maximum, ${max}.`);
   const text = messages.join("|");
   if ($("warnings").dataset.text !== text) {
     $("warnings").dataset.text = text;
@@ -196,7 +202,7 @@ function choose(id, choice) {
 
 function announceTotals(prefix = "") {
   const t = computeTotals(current());
-  $("announce").textContent = `${prefix}Planned ${t.planned} of ${data.requiredTotal}. ` +
+  $("announce").textContent = `${prefix}Planned ${t.planned}. ` +
     SPECS.map((s) => `${data.specialisations[s].name} ${t.specs[s].planned}.`).join(" ");
 }
 

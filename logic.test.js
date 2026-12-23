@@ -13,12 +13,13 @@ const PRICING = "pricing-revenue-optimisation";
 const FINTECH = "fintech-and-future-of-finance";
 const PROJECT = "project-management";
 
-test("courses.json is valid, with 20 courses and unconfirmed requirements", () => {
+test("courses.json is valid, with 20 courses and my course rules", () => {
   assert.deepEqual(logic.validateData(data), []);
   assert.equal(data.courses.length, 20);
   assert.equal(data.requiredTotal, 15);
-  assert.equal(data.specialisations.OPS.required, null);
-  assert.equal(data.specialisations.FIN.required, null);
+  assert.equal(data.maxTotal, 18);
+  assert.equal(data.specialisations.OPS.required, 6);
+  assert.equal(data.specialisations.FIN.required, 6);
 });
 
 test("starting values", () => {
@@ -32,6 +33,21 @@ test("starting values", () => {
   assert.deepEqual(names(t.specs.OPS.mandatoryLeft), []);
   assert.deepEqual(names(t.specs.FIN.mandatoryLeft), ["Advanced Corporate Finance"]);
   assert.deepEqual(logic.mandatoryWarnings(withChoices({})), []);
+});
+
+test("with the Term 1 AI course counted separately, the listed courses need 14 to 17", () => {
+  const { min, max } = logic.courseLimits(data);
+  assert.deepEqual([min, max], [14, 17]);
+  assert.equal(totalsFor({}).done, min);
+  assert.equal(totalsFor({ [FINTECH]: "keep" }).planned, max);
+  assert.equal(totalsFor({ [FINTECH]: "keep", [PROJECT]: "keep" }).planned, max + 1);
+});
+
+test("both specialisations still reach 6 if AI in Business counts in only one", () => {
+  const t = totalsFor({});
+  for (const spec of logic.SPECS) {
+    assert.ok(t.specs[spec].planned - 1 >= data.specialisations[spec].required);
+  }
 });
 
 test("headline is generated from the data", () => {

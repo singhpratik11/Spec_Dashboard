@@ -13,6 +13,12 @@ export function validateData(data) {
   if (!Number.isInteger(data.requiredTotal) || data.requiredTotal < 1) {
     problems.push('"requiredTotal" must be a whole number');
   }
+  if (!Number.isInteger(data.maxTotal) || data.maxTotal < data.requiredTotal) {
+    problems.push('"maxTotal" must be a whole number, at least "requiredTotal"');
+  }
+  if (!data.countedSeparately?.name || !Number.isInteger(data.countedSeparately.courses)) {
+    problems.push('"countedSeparately" needs a name and a number of courses');
+  }
   for (const spec of SPECS) {
     const entry = data.specialisations?.[spec];
     if (!entry?.name) problems.push(`Specialisation ${spec} is missing`);
@@ -41,6 +47,12 @@ export function validateData(data) {
     }
   }
   return problems;
+}
+
+/** Overall limits for the listed courses, after taking off those counted separately. */
+export function courseLimits(data) {
+  const separate = data.countedSeparately.courses;
+  return { min: data.requiredTotal - separate, max: data.maxTotal - separate };
 }
 
 /** Applies planner choices. Done courses never change. */

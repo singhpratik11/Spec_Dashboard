@@ -1,9 +1,11 @@
 {
   "requiredTotal": 15,
+  "maxTotal": 18,
+  "countedSeparately": { "name": "Term 1 AI course", "courses": 1 },
   "creditsPerCourse": 3,
   "specialisations": {
-    "OPS": { "name": "Operations", "required": null },
-    "FIN": { "name": "Finance", "required": null }
+    "OPS": { "name": "Operations", "required": 6 },
+    "FIN": { "name": "Finance", "required": 6 }
   },
   "planner": { "term": 6, "start": "2027-01-04", "end": "2027-03-21" },
   "courses": [
