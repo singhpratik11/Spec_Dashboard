@@ -153,3 +153,12 @@ test("WAW courses leave 12 to 21 February as the only free stretch", () => {
   const term6 = data.courses.filter((c) => c.term === data.planner.term);
   assert.deepEqual(logic.freeStretches([...term6, ...data.waw], data.planner.start, data.planner.end), [{ from: 39, days: 10 }]);
 });
+
+test("Term 6 warns below 5 electives, and says when 5 would break the maximum", () => {
+  const at = (choices) => logic.termShortfall(data, withChoices(choices));
+  assert.deepEqual(at({}), { kept: 2, min: 5, total: 19, max: 18, conflict: true });
+  const five = { [PRICING]: "keep", [FINTECH]: "keep", [PROJECT]: "keep" };
+  assert.equal(at(five), null);
+  assert.equal(logic.verdict(data, withChoices(five)).title, "One course too many");
+  assert.equal(logic.termShortfall({ ...data, planner: { ...data.planner, minElectives: null } }, data.courses), null);
+});

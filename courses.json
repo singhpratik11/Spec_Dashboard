@@ -10,7 +10,7 @@
     "MKT": {"name": "Marketing", "required": 6, "mandatoryNotTaken": ["Advanced Marketing Strategy"]},
     "LSTR": {"name": "LSTR", "required": 6, "mandatoryNotTaken": ["Future of Work and Jobs"]}
   },
-  "planner": {"term": 6, "start": "2027-01-04", "end": "2027-03-21"},
+  "planner": {"term": 6, "minElectives": 5, "start": "2027-01-04", "end": "2027-03-21"},
   "waw": [
     {"id": "geopolitics-and-business", "name": "Geopolitics and Business", "start": "2027-01-07", "end": "2027-01-14"},
     {"id": "non-market-strategy", "name": "Non Market Strategy", "start": "2027-02-01", "end": "2027-02-11"}

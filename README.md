@@ -30,7 +30,7 @@ Every total on the page is counted from this file.
 | `maxTotal` | Maximum courses overall, currently 18. |
 | `waw` | Compulsory WAW courses in the planner term, shown on the calendar only. |
 | `specialisations` | Name and minimum (6) for each. `mandatoryNotTaken` lists mandatory courses that were never taken. |
-| `planner` | The term shown in the planner, and the timeline's first and last day. |
+| `planner` | The term shown in the planner, the minimum electives to keep in it (`minElectives`, or `null` for none), and the timeline's first and last day. |
 | `courses` | One line per course. |
 
 For each course:

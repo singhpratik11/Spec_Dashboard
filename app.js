@@ -1,5 +1,5 @@
 import {
-  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord,
+  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord, termShortfall,
   standing, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
 } from "./logic.js";
 
@@ -166,7 +166,13 @@ function renderLive(courses, totals) {
   const text = mood === "risk" ? `${title}. ${detail}`
     : room > 0 ? `Room for ${countWord(room).toLowerCase()} more ${room === 1 ? "course" : "courses"}.`
     : "Your plan is full.";
+  const short = termShortfall(data, courses);
+  const { term } = data.planner;
+  $("term-note").hidden = !short?.conflict;
+  $("term-note").textContent = short?.conflict
+    ? `Keeping ${short.min} would make ${short.total} courses, above the maximum of ${short.max}. Ask the programme office which rule applies.` : "";
   $("live").replaceChildren(
+    short ? el("p", { className: "say risk" }, `Term ${term} needs at least ${short.min} electives. You keep ${short.kept}.`) : "",
     el("p", { className: mood === "risk" ? "say risk" : "say" }, text),
     el("p", { className: "nums" },
       el("span", {}, "Planned ", el("b", {}, String(totals.planned))),

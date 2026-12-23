@@ -160,6 +160,7 @@ label span { font-weight: 400; color: var(--muted); }
 .live .say.risk { color: var(--risk); }
 .live .nums { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 16px; color: var(--muted); }
 .live .nums b { color: var(--ink); }
+.term-note { padding-top: 12px; font-size: 16px; line-height: 1.35; }
 .row { display: grid; gap: 10px; padding-block: 15px; border-bottom: 1.5px solid var(--line); }
 .row:last-child { border-bottom: 0; padding-bottom: 0; }
 .row h3 { font-size: 18px; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }

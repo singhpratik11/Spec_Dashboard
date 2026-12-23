@@ -30,7 +30,8 @@ export function validateData(data) {
       problems.push(`${spec} "required" must be null or a whole number`);
     }
   }
-  const { term, start, end } = data.planner ?? {};
+  const { term, start, end, minElectives = null } = data.planner ?? {};
+  if (minElectives !== null && !Number.isInteger(minElectives)) problems.push('"minElectives" must be null or a whole number');
   if (!Number.isInteger(term) || !parseLocalDate(start) || !parseLocalDate(end)) {
     problems.push('"planner" needs a term, start and end');
   }
@@ -219,4 +220,16 @@ export function standing(data, totals, spec) {
   const { done, planned, mandatoryMissing } = totals.specs[spec];
   const missing = [...mandatoryMissing.map((c) => c.name), ...mandatoryNotTaken];
   return { done, planned, required, missing, complete: planned >= (required ?? 0) && missing.length === 0 };
+}
+
+/** The planner term's own minimum. Null when it is met or not set. */
+export function termShortfall(data, courses) {
+  const { term, minElectives } = data.planner;
+  if (!minElectives) return null;
+  const counted = (c) => c.term === term && !c.compulsory;
+  const kept = courses.filter((c) => counted(c) && isPlanned(c)).length;
+  if (kept >= minElectives) return null;
+  const elsewhere = courses.filter((c) => !counted(c) && isPlanned(c)).length;
+  const total = elsewhere + minElectives;
+  return { kept, min: minElectives, total, max: data.maxTotal, conflict: total > data.maxTotal };
 }
