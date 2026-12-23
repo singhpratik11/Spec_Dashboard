@@ -129,3 +129,24 @@ test("search and filters", () => {
   assert.equal(count({ spec: "FIN", term: "5" }), 3);
   assert.equal(count({ query: " prabhala " }), 1);
 });
+
+test("the verdict follows the plan", () => {
+  const say = (choices) => logic.verdict(data, withChoices(choices));
+  assert.deepEqual(say({}), {
+    state: "going",
+    title: "One course to go",
+    detail: "Operations has no mandatory courses left. Finance needs Advanced Corporate Finance.",
+  });
+  assert.equal(say({ [ACF]: "drop" }).title, "Finance is at risk");
+  assert.equal(say({ [ACF]: "drop" }).detail, "Advanced Corporate Finance is mandatory and dropped.");
+  assert.equal(say({ [ACF]: "undecided" }).state, "risk");
+  assert.equal(say({ [FINTECH]: "keep" }).state, "going");
+  assert.equal(say({ [FINTECH]: "keep", [PROJECT]: "keep" }).title, "One course too many");
+  const finished = data.courses.map((c) => (c.name === "Advanced Corporate Finance" ? { ...c, status: "done" } : c));
+  assert.equal(logic.verdict(data, finished).state, "done");
+});
+
+test("the three free weeks in February are found", () => {
+  const term6 = data.courses.filter((c) => c.term === data.planner.term);
+  assert.deepEqual(logic.freeStretches(term6, data.planner.start, data.planner.end), [{ from: 28, days: 21 }]);
+});

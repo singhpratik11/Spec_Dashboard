@@ -146,3 +146,68 @@ export function filterCourses(courses, { query = "", spec = "all", term = "all" 
     return !q || `${c.name} ${c.professor}`.toLowerCase().includes(q);
   });
 }
+
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+export const countWord = (n) => COUNT_WORDS[n] ?? String(n);
+const courseWord = (n) => (n === 1 ? "course" : "courses");
+const uniqueCourses = (totals, key) =>
+  [...new Map(SPECS.flatMap((s) => totals.specs[s][key]).map((c) => [c.id, c])).values()];
+
+/** The page's one answer: where the degree stands under the current plan. */
+export function verdict(data, courses) {
+  const totals = computeTotals(courses);
+  const { min, max } = courseLimits(data);
+  const name = (spec) => data.specialisations[spec].name;
+  const required = (spec) => data.specialisations[spec].required ?? 0;
+
+  const missing = uniqueCourses(totals, "mandatoryMissing");
+  if (missing.length) {
+    const broken = SPECS.filter((s) => totals.specs[s].mandatoryMissing.length);
+    const reasons = missing.map((c) => `${c.name} is mandatory and ${c.status === "drop" ? "dropped" : "undecided"}.`);
+    return {
+      state: "risk",
+      title: broken.length > 1 ? "Both are at risk" : `${name(broken[0])} is at risk`,
+      detail: reasons.join(" "),
+    };
+  }
+  const thin = SPECS.filter((s) => totals.specs[s].planned < required(s));
+  if (thin.length) {
+    return {
+      state: "risk",
+      title: thin.length > 1 ? "Both are short" : `${name(thin[0])} is short`,
+      detail: thin.map((s) => `${name(s)} has ${totals.specs[s].planned} of ${required(s)} courses.`).join(" "),
+    };
+  }
+  if (totals.planned < min) {
+    const n = min - totals.planned;
+    return { state: "risk", title: `${countWord(n)} ${courseWord(n)} short`, detail: `This plan has ${totals.planned} courses. You need at least ${min}.` };
+  }
+  if (totals.planned > max) {
+    const n = totals.planned - max;
+    return { state: "risk", title: `${countWord(n)} ${courseWord(n)} too many`, detail: `This plan has ${totals.planned} courses. The maximum is ${max}.` };
+  }
+  const toGo = Math.max(
+    0, min - totals.done, uniqueCourses(totals, "mandatoryLeft").length,
+    ...SPECS.map((s) => required(s) - totals.specs[s].done));
+  return {
+    state: toGo ? "going" : "done",
+    title: toGo ? `${countWord(toGo)} ${courseWord(toGo)} to go` : "Everything is done",
+    detail: headline(totals, data.specialisations),
+  };
+}
+
+/** Stretches of a week or more with no course, as day offsets from the start of the term. */
+export function freeStretches(courses, start, end) {
+  const first = parseLocalDate(start);
+  const total = daysBetween(first, parseLocalDate(end)) + 1;
+  const stretches = [];
+  let cursor = 0;
+  for (const group of overlapGroups(courses)) {
+    const from = Math.min(...group.map((c) => daysBetween(first, parseLocalDate(c.start))));
+    const to = Math.max(...group.map((c) => daysBetween(first, parseLocalDate(c.end)) + 1));
+    if (from - cursor >= 7) stretches.push({ from: cursor, days: from - cursor });
+    cursor = Math.max(cursor, to);
+  }
+  if (total - cursor >= 7) stretches.push({ from: cursor, days: total - cursor });
+  return stretches;
+}

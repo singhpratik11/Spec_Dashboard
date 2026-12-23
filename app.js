@@ -1,6 +1,6 @@
 import {
-  SPECS, CHOICES, validateData, applyChoices, computeTotals, mandatoryWarnings, headline,
-  countsTwice, courseLimits, parseLocalDate, daysBetween, endsAfter, overlapGroups, filterCourses, joinNames,
+  SPECS, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord,
+  countsTwice, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
 } from "./logic.js";
 
 const STORE_KEY = "mba-tracker";
@@ -20,11 +20,13 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const formatDate = (text) => dayMonth.format(parseLocalDate(text));
-const formatRange = (start, end) => `${formatDate(start)} to ${formatDate(end)}`;
+const formatRange = (start, end) => start.slice(0, 7) === end.slice(0, 7)
+  ? `${Number(start.slice(8))} to ${formatDate(end)}` : `${formatDate(start)} to ${formatDate(end)}`;
+const isBoth = (course) => SPECS.every((s) => course[s]);
 const colour = (course) => (SPECS.find((s) => course[s]) ?? "none").toLowerCase();
+const specName = (spec) => data.specialisations[spec].name;
 
 // Storage can be blocked or full. The page keeps working either way.
 function load() {
@@ -61,118 +63,94 @@ function segmented({ name, legend, hideLegend, options, value, onChange }) {
   );
 }
 
-function specTags(course) {
-  const tags = SPECS.filter((s) => course[s]).map((s) =>
-    el("span", { className: `tag ${s.toLowerCase()}` },
-      `${data.specialisations[s].name}${course[s] === "mandatory" ? ", mandatory" : ""}`));
-  return tags.length ? tags : [el("span", { className: "muted" }, "Neither specialisation")];
+function countsFor(course) {
+  const specs = SPECS.filter((s) => course[s]);
+  if (!specs.length) return "Neither";
+  const names = joinNames(specs.map(specName));
+  return specs.some((s) => course[s] === "mandatory") ? `${names}, mandatory` : names;
 }
 
-function requirementText(spec, done, planned) {
-  const { required } = data.specialisations[spec];
-  if (required === null) return "Requirement not confirmed";
-  return done >= required ? `Minimum ${required}, met`
-    : planned >= required ? `Minimum ${required}, plan meets it` : `Minimum ${required}, plan is ${required - planned} short`;
-}
+function renderHero(courses, totals) {
+  const { state: mood, title, detail } = verdict(data, courses);
+  $("verdict").closest(".hero").className = `tile hero ${mood}`;
+  if ($("verdict").textContent !== title) {
+    const changed = $("verdict").textContent !== "";
+    $("verdict").textContent = title;
+    if (changed) {
+      $("verdict").classList.remove("swap");
+      void $("verdict").offsetWidth; // Restarts the animation.
+      $("verdict").classList.add("swap");
+    }
+  }
+  if ($("detail").textContent !== detail) $("detail").textContent = detail;
 
-function renderSummary(courses, totals) {
-  const { min: required, max } = courseLimits(data);
+  const { min, max } = courseLimits(data);
+  const count = Math.max(max, totals.planned);
+  const rank = (c) => (isBoth(c) ? 1 : c.OPS ? 0 : c.FIN ? 2 : 3);
+  const sorted = (status) => courses.filter((c) => c.status === status).sort((a, b) => rank(a) - rank(b));
+  const filled = [...sorted("done"), ...sorted("keep")];
+  const cells = Array.from({ length: count }, (_, i) => {
+    const c = filled[i];
+    if (!c) return el("span", { className: "cell open" });
+    if (i >= max) return el("span", { className: "cell over", title: c.name });
+    const tone = isBoth(c) && c.status === "done" ? "both" : colour(c);
+    return el("span", { className: `cell ${tone} ${c.status}`, title: c.name });
+  });
+  const strip = el("div", { className: "cells", "aria-hidden": "true" }, cells);
+  const needed = el("span", {}, `Minimum ${min}`);
+  const spare = el("span", {}, `Maximum ${max}`);
+  needed.style.gridColumn = `span ${min}`;
+  spare.style.gridColumn = `span ${count - min}`;
+  const scale = el("div", { className: "scale", "aria-hidden": "true" }, needed, spare);
+  for (const node of [strip, scale]) node.style.setProperty("--n", count);
+
   const separate = data.countedSeparately;
   const credits = data.creditsPerCourse;
-  const gap = totals.planned - required;
-  const versus = gap === 0 ? "exactly what you need" : gap > 0 ? `${gap} more than needed, maximum ${max}` : `${-gap} short`;
-
-  const slots = Array.from({ length: Math.max(required, totals.planned) }, (_, i) =>
-    el("span", {
-      className: ["slot", i < totals.done ? "done" : i < totals.planned ? "keep" : "",
-        i === required ? "extra-first" : ""].join(" "),
-    }));
-
-  $("overall").replaceChildren(
-    el("p", { className: "overall-text" },
-      el("strong", {}, `${totals.done} of ${required} courses done`),
-      el("span", {}, `${totals.planned} planned, ${versus}`),
-      el("span", { className: "muted" }, `${totals.done * credits} credits done, ${totals.planned * credits} planned`)),
-    separate.courses ? el("p", { className: "muted small" },
-      `Not counted here: ${separate.name}, done. With it, the overall minimum is ${data.requiredTotal} and the maximum ${data.maxTotal}.`) : "",
-    el("div", { className: "slots", "aria-hidden": "true" }, slots));
-
-  const figure = (n, word) => el("span", { className: "figure" }, el("b", {}, String(n)), word);
-  const specStats = SPECS.map((spec) => {
-    const t = totals.specs[spec];
-    const missing = t.mandatoryMissing.length;
-    const short = data.specialisations[spec].required !== null && t.planned < data.specialisations[spec].required;
-    const text = missing ? "Not on track: mandatory course missing"
-      : short ? "Not on track: too few courses"
-      : t.mandatoryLeft.length ? "On track if you finish your plan" : "On track, mandatory courses done";
-    return el("div", { className: `stat half ${spec.toLowerCase()}` },
-      el("h3", {}, data.specialisations[spec].name),
-      el("p", { className: "figures" }, figure(t.done, "done"), figure(t.planned, "planned")),
-      el("p", { className: missing || short ? "state bad" : "state" }, text),
-      el("p", { className: "muted small" }, requirementText(spec, t.done, t.planned)));
-  });
-
-  const unique = (key) => [...new Set(SPECS.flatMap((s) => totals.specs[s][key].map((c) => c.id)))].length;
-  $("summary-grid").replaceChildren(...specStats,
-    el("div", { className: "stat" },
-      el("h3", {}, "Mandatory left"),
-      el("p", { className: "figures" }, figure(unique("mandatoryLeft"), "now"), figure(unique("mandatoryMissing"), "after plan")),
-      SPECS.map((s) => {
-        const names = totals.specs[s].mandatoryLeft.map((c) => c.name);
-        return el("p", { className: "small" }, `${data.specialisations[s].name}: ${joinNames(names) || "none"}`);
-      })));
+  $("tally").replaceChildren(
+    el("p", { className: "tally-text" },
+      el("span", {}, el("b", {}, `${totals.done} of ${min}`), " courses done"),
+      el("span", {}, el("b", {}, String(totals.planned)), ` planned, ${totals.planned * credits} credits`)),
+    strip, scale,
+    el("ul", { className: "keys", "aria-hidden": "true" },
+      SPECS.map((s) => el("li", { className: s.toLowerCase() }, el("i"), specName(s))),
+      el("li", { className: "none" }, el("i"), "Neither"),
+      el("li", {}, el("i", { className: "keep" }), "Planned")),
+    separate.courses ? el("p", { className: "fine" },
+      `Your ${separate.name} is done and not shown. With it, the limits are ${data.requiredTotal} and ${data.maxTotal}.`) : "");
 }
 
-function renderSpecs(courses, totals) {
-  const twice = countsTwice(courses).map((c) => c.name);
+function renderSpecs(totals) {
   $("specs").replaceChildren(...SPECS.map((spec) => {
-    const own = courses.filter((c) => c[spec] && c.status !== "drop");
-    const dropped = courses.filter((c) => c[spec] && c.status === "drop").map((c) => c.name);
     const t = totals.specs[spec];
-    const id = `spec-${spec}`;
-    return el("section", { className: spec.toLowerCase(), "aria-labelledby": id },
-      el("h2", { id }, data.specialisations[spec].name),
-      el("p", { className: "sub" }, `${t.done} done, ${t.planned} planned`),
-      el("ul", { className: "blocks" }, own.map((c) =>
-        el("li", { className: `block ${c.status}` },
-          el("span", { className: "name" }, c.name),
-          el("span", { className: "meta" },
-            c[spec] === "mandatory" ? el("span", { className: "must" }, "Mandatory") : null,
-            `${STATE[c.status]}, Term ${c.term}`)))),
-      dropped.length ? el("p", { className: "note" }, `Dropped: ${joinNames(dropped)}.`) : null);
-  }), twice.length ? el("p", { className: "note" },
-    `${joinNames(twice)} counts once in the overall total and once in each specialisation. Double counting still needs confirming.`) : "");
+    const { name, required } = data.specialisations[spec];
+    const missing = t.mandatoryMissing.length > 0;
+    const risk = missing || (required !== null && t.planned < required);
+    const length = Math.max(required ?? 0, t.planned);
+    const left = joinNames(t.mandatoryLeft.map((c) => c.name));
+    return el("section", { className: `tile spec ${spec.toLowerCase()}`, "aria-labelledby": `spec-${spec}` },
+      el("div", { className: "spec-head" },
+        el("h2", { id: `spec-${spec}` }, name),
+        el("span", { className: risk ? "pill risk" : "pill" }, risk ? "At risk" : "On track")),
+      el("p", { className: "spec-figure" }, el("b", {}, String(t.done)), "done"),
+      el("div", { className: "steps", "aria-hidden": "true" }, Array.from({ length }, (_, i) =>
+        el("i", { className: `${i < t.done ? "done" : i < t.planned ? "keep" : ""} ${i + 1 === required && length > required ? "edge" : ""}` }))),
+      el("p", {}, `${t.planned} planned. `, required === null ? "Requirement not confirmed." : `Minimum ${required}.`),
+      el("p", { className: missing ? "left risk" : "left" }, left ? `Mandatory left: ${left}` : "No mandatory courses left"));
+  }));
 }
 
-function renderLiveTotals(courses, totals) {
-  const base = computeTotals(data.courses);
-  const { min, max } = courseLimits(data);
-  const cell = (name, value, change, suffix, className = "") =>
-    el("div", { className }, el("dt", {}, name),
-      el("dd", {}, String(value), suffix ? el("small", {}, ` ${suffix}`) : null,
-        el("small", { className: "delta" }, change ? `${change > 0 ? "+" : "−"}${Math.abs(change)} vs plan` : "")));
-  const missing = (t) => new Set(SPECS.flatMap((s) => t.specs[s].mandatoryMissing.map((c) => c.id))).size;
-
-  $("live-totals").replaceChildren(
-    cell("Planned", totals.planned, totals.planned - base.planned, `of ${min} to ${max}`),
-    ...SPECS.map((s) => cell(data.specialisations[s].name, totals.specs[s].planned,
-      totals.specs[s].planned - base.specs[s].planned, "", s.toLowerCase())),
-    cell("Mandatory missing", missing(totals), missing(totals) - missing(base)));
-
-  const messages = mandatoryWarnings(courses).map(({ spec, course, status }) => {
-    const name = data.specialisations[spec].name;
-    return status === "drop"
-      ? `Dropping ${course} breaks ${name}. It is mandatory.`
-      : `${course} is undecided. ${name} needs it because it is mandatory.`;
-  });
-  const short = min - totals.planned;
-  if (short > 0) messages.push(`This plan is ${plural(short, "course")} short of the minimum, ${min}.`);
-  if (totals.planned > max) messages.push(`This plan is ${plural(totals.planned - max, "course")} over the maximum, ${max}.`);
-  const text = messages.join("|");
-  if ($("warnings").dataset.text !== text) {
-    $("warnings").dataset.text = text;
-    $("warnings").replaceChildren(...messages.map((m) => el("p", { className: "warning" }, m)));
-  }
+function renderLive(courses, totals) {
+  const { max } = courseLimits(data);
+  const { state: mood, title, detail } = verdict(data, courses);
+  const room = max - totals.planned;
+  const text = mood === "risk" ? `${title}. ${detail}`
+    : room > 0 ? `Room for ${countWord(room).toLowerCase()} more ${room === 1 ? "course" : "courses"}.`
+    : "Your plan is full.";
+  $("live").replaceChildren(
+    el("p", { className: mood === "risk" ? "say risk" : "say" }, text),
+    el("p", { className: "nums" },
+      el("span", {}, "Planned ", el("b", {}, String(totals.planned))),
+      SPECS.map((s) => el("span", {}, `${specName(s)} `, el("b", {}, String(totals.specs[s].planned))))));
 }
 
 /** Built once per reset, so keyboard focus survives every choice. */
@@ -181,8 +159,8 @@ function renderPlanner() {
     el("div", { className: "row" },
       el("div", {},
         el("h3", {}, c.name),
-        el("p", { className: "muted small" }, `${c.professor}, ${formatRange(c.start, c.end)}`),
-        el("p", { className: "tags" }, specTags(c))),
+        el("p", {}, `${formatRange(c.start, c.end)}. `,
+          el("span", { className: `counts ${colour(c)}` }, countsFor(c)))),
       c.status === "done" ? el("p", {}, "Done")
         : segmented({
           name: `choice-${c.id}`, legend: c.name, hideLegend: true, value: c.status,
@@ -197,78 +175,95 @@ function choose(id, choice) {
   else state.choices[id] = choice;
   save();
   render();
-  announceTotals();
 }
 
-function announceTotals(prefix = "") {
-  const t = computeTotals(current());
-  $("announce").textContent = `${prefix}Planned ${t.planned}. ` +
-    SPECS.map((s) => `${data.specialisations[s].name} ${t.specs[s].planned}.`).join(" ");
+function renderMap(courses, totals) {
+  const terms = [...new Set(courses.map((c) => c.term))].sort((a, b) => a - b);
+  const block = (c, spec) => el("li", { className: `block ${c.status}${spec && c[spec] === "mandatory" && c.status === "drop" ? " broken" : ""}` },
+    el("span", {}, c.name),
+    el("small", {}, spec && c[spec] === "mandatory" ? el("b", {}, "Mandatory") : null,
+      c.status === "done" ? el("span", { className: "in-term" }, `Term ${c.term}`) : STATE[c.status],
+      c.status === "done" ? el("span", { className: "sr" }, ", done") : null));
+  const band = (title, tone, note, own, spec) => el("section", { className: `band ${tone}` },
+    el("div", { className: "band-name" }, el("h3", {}, title), el("p", {}, note)),
+    el("div", { className: "band-terms" }, terms.map((term) =>
+      el("ul", { "aria-label": `${title}, Term ${term}` }, own.filter((c) => c.term === term).map((c) => block(c, spec))))));
+
+  const only = (spec) => courses.filter((c) => c[spec] && !isBoth(c));
+  const count = (spec) => `${totals.specs[spec].done} done, ${totals.specs[spec].planned} planned`;
+  const bridges = countsTwice(courses).map((c) => el("div", { className: "bridge-wrap" },
+    el("div", { className: "bridge" }, el("p", {}, c.name),
+      el("p", {}, `${c.OPS === "mandatory" && c.FIN === "mandatory" ? "Mandatory in both" : "Counts in both"}, ${STATE[c.status].toLowerCase()}`)),
+    el("p", { className: "fine" }, "Counts once overall and once in each specialisation. Double counting still needs confirming.")));
+
+  $("map").replaceChildren(
+    el("div", { className: "terms", "aria-hidden": "true" }, terms.map((t) => el("span", {}, `Term ${t}`))),
+    band(specName("OPS"), "ops", count("OPS"), only("OPS"), "OPS"),
+    ...bridges,
+    band(specName("FIN"), "fin", count("FIN"), only("FIN"), "FIN"),
+    band("Neither", "none", "Counts overall only", courses.filter((c) => !SPECS.some((s) => c[s]))));
 }
 
 function renderTimeline(courses) {
-  const start = parseLocalDate(data.planner.start);
-  const end = parseLocalDate(data.planner.end);
-  const total = daysBetween(start, end) + 1;
-  const percent = (days) => `${(days / total) * 100}%`;
+  const { start, end } = data.planner;
+  const first = parseLocalDate(start);
+  const total = daysBetween(first, parseLocalDate(end)) + 1;
+  const percent = (days) => (days / total) * 100;
   const job = parseLocalDate(state.jobStart);
-  const jobDay = job ? daysBetween(start, job) : -1;
+  const jobDay = job ? daysBetween(first, job) : -1;
   const term = inTerm(courses);
-
-  const ticks = [start];
-  for (let d = new Date(start.getFullYear(), start.getMonth() + 1, 1); d <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) ticks.push(d);
-  const axis = el("div", { className: "axis", "aria-hidden": "true" }, ticks.map((d) => {
-    const tick = el("span", {}, dayMonth.format(d));
-    tick.style.left = percent(daysBetween(start, d));
-    return tick;
-  }));
-
-  const lane = (c) => {
-    const from = daysBetween(start, parseLocalDate(c.start));
-    const bar = el("span", { className: `bar ${c.status}` });
-    bar.style.left = percent(from);
-    bar.style.width = percent(daysBetween(parseLocalDate(c.start), parseLocalDate(c.end)) + 1);
-    const track = el("div", { className: "track", "aria-hidden": "true" }, bar);
-    if (jobDay >= 0 && jobDay < total) {
-      const line = el("span", { className: "job-line" });
-      line.style.left = percent(jobDay);
-      track.append(line);
-    }
-    return el("li", { className: `lane ${colour(c)} ${c.status}` },
-      el("div", { className: "lane-text" },
-        el("span", { className: "name" }, c.name),
-        el("span", { className: "muted small" }, `${formatRange(c.start, c.end)}, ${STATE[c.status].toLowerCase()}`),
-        endsAfter(c, job) ? el("span", { className: "late" }, "Ends after job start") : null),
-      track);
+  const place = (node, values) => {
+    for (const [key, value] of Object.entries(values)) node.style.setProperty(`--${key}`, value);
+    return node;
   };
 
-  $("timeline").replaceChildren(axis, ...overlapGroups(term).map((group) => {
-    const overlap = group.length > 1;
-    const clash = group.filter((c) => c.status === "keep" || c.status === "done").length > 1;
-    return el("div", { className: overlap ? "group overlap" : "group" },
-      overlap ? el("p", { className: clash ? "overlap-label clash" : "overlap-label" },
-        clash ? "Overlapping dates, more than one planned" : `Overlapping dates: ${group.length} courses`) : null,
-      el("ul", {}, group.map(lane)));
+  const weeks = Array.from({ length: Math.ceil(total / 7) }, (_, i) => {
+    const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i * 7);
+    return place(el("span", { className: "week", "aria-hidden": "true" }, dayMonth.format(day)), { at: percent(i * 7) });
+  });
+  const free = freeStretches(term, start, end).map(({ from, days }) =>
+    place(el("li", { className: "free" }, days % 7 === 0 ? `${countWord(days / 7)} free week${days === 7 ? "" : "s"}` : `${days} free days`),
+      { at: percent(from), len: percent(days) }));
+  const slots = overlapGroups(term).flatMap((group) => group.map((c, lane) => {
+    const from = daysBetween(first, parseLocalDate(c.start));
+    const others = group.filter((o) => o !== c).map((o) => o.name);
+    return place(
+      el("li", { className: `slot ${colour(c)} ${c.status}` },
+        el("b", {}, c.name),
+        el("span", {}, el("span", { className: "sr" }, `${formatRange(c.start, c.end)}. `), STATE[c.status],
+          others.length ? el("span", { className: "sr" }, `. Overlaps ${joinNames(others)}`) : null,
+          endsAfter(c, job) ? el("span", { className: "late" }, "After job start") : null)),
+      { at: percent(from), len: percent(daysBetween(parseLocalDate(c.start), parseLocalDate(c.end)) + 1), lane, of: group.length });
   }));
+  const line = jobDay >= 0 && jobDay < total
+    ? place(el("div", { className: jobDay > total * 0.8 ? "job-line flip" : "job-line", "aria-hidden": "true" },
+      el("span", {}, "Job", el("span", { className: "more" }, ` starts ${dayMonth.format(job)}`))), { at: percent(jobDay) })
+    : null;
+  $("timeline").replaceChildren(el("div", { className: "cal" },
+    el("div", { className: "cal-in" }, weeks, line, el("ul", {}, slots, free))));
 
-  const late = term.filter((c) => endsAfter(c, job));
-  const active = late.filter((c) => c.status !== "drop").length;
-  $("job-note").textContent = !job ? ""
-    : late.length === 0 ? "Every course ends by this date."
-    : `${plural(late.length, "course")} end${late.length === 1 ? "s" : ""} after this date` +
-      (active < late.length ? `, ${late.length - active} already dropped.` : ".");
+  const active = term.filter((c) => c.status !== "drop");
+  const late = active.filter((c) => endsAfter(c, job));
+  const clashes = overlapGroups(term).filter((g) => g.filter((c) => c.status === "keep" || c.status === "done").length > 1);
+  const shared = overlapGroups(term).filter((g) => g.length > 1);
+  const note = job
+    ? late.length ? `${countWord(late.length)} course${late.length === 1 ? " ends" : "s end"} after your job starts.` : "Every course ends before your job starts."
+    : clashes.length ? `${joinNames(clashes[0].map((c) => c.name))} overlap, and you plan to take both.`
+    : shared.length ? `${countWord(shared.length)} ${shared.length === 1 ? "group" : "groups"} of courses share the same dates.`
+    : "No courses overlap.";
+  $("job-note").textContent = note;
+  $("job-note").className = late.length || (!job && clashes.length) ? "sub late" : "sub";
   $("job-clear").hidden = !$("job-start").value;
 }
 
 function renderList(courses) {
   const found = filterCourses(courses, state);
-  $("count").textContent = `Showing ${found.length} of ${courses.length} courses`;
+  $("count").textContent = `Showing ${found.length} of ${courses.length}`;
   $("list").replaceChildren(...(found.length ? found.map((c) =>
     el("li", { className: "item" },
-      el("div", {}, el("h3", {}, c.name), el("p", { className: "muted small" }, c.professor)),
-      el("span", { className: "facts" }, `Term ${c.term}`),
-      el("div", { className: "tags" }, specTags(c)),
-      el("span", { className: "facts status" }, STATE[c.status])))
+      el("h3", {}, c.name), el("span", {}, STATE[c.status]),
+      el("span", {}, `${c.professor}. `, el("span", { className: `counts ${colour(c)}` }, countsFor(c))),
+      el("span", {}, `Term ${c.term}`)))
     : [el("li", { className: "empty" }, el("p", {}, "No courses match."),
       el("button", { type: "button", className: "button", onclick: clearFilters }, "Clear filters"))]));
 }
@@ -297,17 +292,17 @@ function clearFilters() {
 function render() {
   const courses = current();
   const totals = computeTotals(courses);
-  $("headline").textContent = headline(totals, data.specialisations);
-  renderSummary(courses, totals);
-  renderSpecs(courses, totals);
-  renderLiveTotals(courses, totals);
+  renderHero(courses, totals);
+  renderSpecs(totals);
+  renderLive(courses, totals);
+  renderMap(courses, totals);
   renderTimeline(courses);
   renderList(courses);
 }
 
 function start() {
   $("planner-title").textContent = `Term ${data.planner.term} planner`;
-  $("timeline-title").textContent = `Term ${data.planner.term} timeline`;
+  $("timeline-title").textContent = `Term ${data.planner.term} calendar`;
   $("job-start").value = state.jobStart;
 
   $("reset").addEventListener("click", () => {
@@ -315,7 +310,6 @@ function start() {
     save();
     renderPlanner();
     render();
-    announceTotals("Back to your plan. ");
   });
   $("job-start").addEventListener("input", (event) => {
     state.jobStart = parseLocalDate(event.target.value) ? event.target.value : "";
@@ -336,12 +330,12 @@ function start() {
   renderPlanner();
   renderFilters();
   render();
+  $("message").hidden = true;
   $("main").hidden = false;
 }
 
 function fail(message) {
-  $("headline").classList.add("error");
-  $("headline").textContent = message;
+  $("message").textContent = message;
 }
 
 async function init() {

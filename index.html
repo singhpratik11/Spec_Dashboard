@@ -2,71 +2,90 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#10131f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)">
   <title>My MBA Tracker</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="wrap masthead">
+  <div class="doodles" aria-hidden="true"></div>
+
+  <header class="wrap top">
+    <picture>
+      <source srcset="assets/logo-dark.webp" media="(prefers-color-scheme: dark)">
+      <img class="logo" src="assets/logo-light.webp" alt="Class of ’27" width="636" height="132">
+    </picture>
+    <span class="top-line" aria-hidden="true"></span>
     <h1>Pratik’s MBA tracker</h1>
-    <p id="headline" class="headline" role="status">Loading courses. If this message stays, open the page through a local server, as the README explains.</p>
   </header>
 
-  <main id="main" class="wrap" hidden>
-    <section class="summary" aria-labelledby="summary-title">
-      <h2 id="summary-title" class="sr">Summary</h2>
-      <div id="overall"></div>
-      <div id="summary-grid" class="summary-grid"></div>
+  <p id="message" class="wrap message" role="status">Loading courses. If this message stays, open the page through a local server, as the README explains.</p>
+
+  <main id="main" class="wrap grid" hidden>
+    <section class="tile hero" aria-labelledby="verdict">
+      <div role="status">
+        <h2 id="verdict"></h2>
+        <p id="detail" class="detail"></p>
+      </div>
+      <div id="tally" class="tally"></div>
     </section>
 
     <div id="specs" class="specs"></div>
 
-    <section aria-labelledby="planner-title">
-      <div class="section-head">
+    <section class="tile planner" aria-labelledby="planner-title">
+      <div class="tile-head">
         <h2 id="planner-title"></h2>
         <button type="button" class="button" id="reset">Reset to my plan</button>
       </div>
-      <div class="live">
-        <dl id="live-totals" class="live-totals"></dl>
-        <div id="warnings" role="alert"></div>
-      </div>
-      <p id="announce" class="sr" role="status"></p>
-      <div id="planner"></div>
+      <div id="live" class="live"></div>
+      <div id="planner" class="rows"></div>
     </section>
 
-    <section aria-labelledby="timeline-title">
-      <h2 id="timeline-title"></h2>
-      <div class="job">
-        <label for="job-start">Job start date <span class="muted">(optional)</span></label>
-        <div class="job-row">
-          <input type="date" id="job-start">
-          <button type="button" class="button" id="job-clear" hidden>Clear date</button>
+    <section class="tile map" aria-labelledby="map-title">
+      <h2 id="map-title">Every course, where it counts</h2>
+      <div id="map"></div>
+    </section>
+
+    <section class="tile time" aria-labelledby="timeline-title">
+      <div class="tile-head">
+        <div>
+          <h2 id="timeline-title"></h2>
+          <p id="job-note" class="sub" role="status"></p>
         </div>
-        <p id="job-note" class="job-note" role="status"></p>
+        <div class="job">
+          <label for="job-start">Job start date <span>(optional)</span></label>
+          <div class="job-row">
+            <input type="date" id="job-start">
+            <button type="button" class="button" id="job-clear" hidden>Clear date</button>
+          </div>
+        </div>
       </div>
-      <div id="timeline" class="timeline"></div>
+      <div id="timeline"></div>
     </section>
 
-    <section aria-labelledby="list-title">
-      <h2 id="list-title">All courses</h2>
+    <section class="tile all" aria-labelledby="list-title">
+      <div class="tile-head">
+        <div>
+          <h2 id="list-title">Course list</h2>
+          <p id="count" class="sub" role="status"></p>
+        </div>
+      </div>
       <div class="filters">
-        <div class="field">
+        <div>
           <label for="search">Search by course or professor</label>
           <input type="search" id="search" autocomplete="off">
         </div>
         <div id="filter-spec"></div>
         <div id="filter-term"></div>
       </div>
-      <p id="count" class="muted count" role="status"></p>
       <ul id="list" class="list"></ul>
     </section>
   </main>
