@@ -8,7 +8,8 @@
   --line-strong: #74827b;
   --ink: #101a16;
   --muted: #4b5a53;
-  --must: #f9cdc6;
+  --must: #f4a79c;
+  --must-done: #c22a1e;
   --done: #1c7048;
   --on-done: #ffffff;
   --done-ink: #1c7048;
@@ -40,7 +41,8 @@
     --line-strong: #7f8f87;
     --ink: #f1f5f2;
     --muted: #a9b7b0;
-    --must: #64281f;
+    --must: #7d2c21;
+    --must-done: #f27b6b;
     --done: #58c08d;
     --on-done: #0b1512;
     --done-ink: #58c08d;
@@ -128,10 +130,9 @@ h2 { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em
 .block.drop { color: var(--muted); }
 .block.drop b { text-decoration: line-through; }
 .block.skipped { min-height: 0; }
-/* Mandatory: a soft red cell. The green outline and tick still say done, a dashed outline planned. */
-.block.mandatory { background: var(--must); color: var(--ink); }
-.block.mandatory.done { border-color: var(--done); }
-.block.mandatory.done::after { border-color: var(--done-ink); }
+/* Mandatory: the usual colour, with red fading in from the right. */
+.block.mandatory { background-image: linear-gradient(to left, var(--must), transparent 60%); background-origin: border-box; color: var(--ink); }
+.block.mandatory.done { background-image: linear-gradient(to left, var(--must-done), var(--done) 60%); color: var(--on-done); }
 /* A gap to fix is solid red, so it never looks like an ordinary mandatory course. */
 .block.open, .block.mandatory.broken { background: var(--risk); border: 2px solid var(--risk); color: var(--page); }
 .block.broken b { text-decoration: none; }
