@@ -1,0 +1,136 @@
+// Pure functions only: no DOM, no storage, no network.
+
+export const SPECS = ["OPS", "FIN"];
+export const STATUSES = ["done", "keep", "undecided", "drop"];
+export const CHOICES = ["keep", "undecided", "drop"];
+
+const isPlanned = (c) => c.status === "done" || c.status === "keep";
+
+/** Returns a list of readable problems with courses.json. Empty means valid. */
+export function validateData(data) {
+  if (!data || !Array.isArray(data.courses)) return ['"courses" list is missing'];
+  const problems = [];
+  if (!Number.isInteger(data.requiredTotal) || data.requiredTotal < 1) {
+    problems.push('"requiredTotal" must be a whole number');
+  }
+  for (const spec of SPECS) {
+    const entry = data.specialisations?.[spec];
+    if (!entry?.name) problems.push(`Specialisation ${spec} is missing`);
+    else if (entry.required !== null && !Number.isInteger(entry.required)) {
+      problems.push(`${spec} "required" must be null or a whole number`);
+    }
+  }
+  const { term, start, end } = data.planner ?? {};
+  if (!Number.isInteger(term) || !parseLocalDate(start) || !parseLocalDate(end)) {
+    problems.push('"planner" needs a term, start and end');
+  }
+  const ids = new Set();
+  for (const c of data.courses) {
+    const label = c.name || c.id || "A course";
+    if (!c.id || !c.name) problems.push(`${label} needs an id and a name`);
+    if (ids.has(c.id)) problems.push(`Course id "${c.id}" is used twice`);
+    ids.add(c.id);
+    if (!STATUSES.includes(c.status)) problems.push(`${label} has an unknown status`);
+    for (const spec of SPECS) {
+      if (![null, "counts", "mandatory"].includes(c[spec])) {
+        problems.push(`${label} has an unknown ${spec} value`);
+      }
+    }
+    if (c.term === term && (!parseLocalDate(c.start) || !parseLocalDate(c.end))) {
+      problems.push(`${label} needs start and end dates`);
+    }
+  }
+  return problems;
+}
+
+/** Applies planner choices. Done courses never change. */
+export function applyChoices(courses, choices = {}) {
+  return courses.map((c) => {
+    const choice = Object.hasOwn(choices, c.id) ? choices[c.id] : null;
+    return c.status !== "done" && CHOICES.includes(choice) ? { ...c, status: choice } : c;
+  });
+}
+
+/** Every number shown on the page comes from here. */
+export function computeTotals(courses) {
+  const totals = {
+    done: courses.filter((c) => c.status === "done").length,
+    planned: courses.filter(isPlanned).length,
+    specs: {},
+  };
+  for (const spec of SPECS) {
+    const own = courses.filter((c) => c[spec]);
+    const mandatory = own.filter((c) => c[spec] === "mandatory");
+    totals.specs[spec] = {
+      done: own.filter((c) => c.status === "done").length,
+      planned: own.filter(isPlanned).length,
+      mandatoryLeft: mandatory.filter((c) => c.status !== "done"),
+      mandatoryMissing: mandatory.filter((c) => !isPlanned(c)),
+    };
+  }
+  return totals;
+}
+
+/** Mandatory courses the plan leaves out, with the specialisation each one breaks. */
+export function mandatoryWarnings(courses) {
+  return SPECS.flatMap((spec) =>
+    courses
+      .filter((c) => c[spec] === "mandatory" && !isPlanned(c))
+      .map((c) => ({ spec, course: c.name, status: c.status }))
+  );
+}
+
+export function joinNames(names) {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+export function headline(totals, specialisations) {
+  return SPECS.map((spec) => {
+    const left = totals.specs[spec].mandatoryLeft.map((c) => c.name);
+    const { name } = specialisations[spec];
+    return left.length ? `${name} needs ${joinNames(left)}.` : `${name} has no mandatory courses left.`;
+  }).join(" ");
+}
+
+export const countsTwice = (courses) => courses.filter((c) => SPECS.every((s) => c[s]));
+
+/** "YYYY-MM-DD" to local midnight. new Date(string) would read it as UTC. */
+export function parseLocalDate(text) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? "");
+  if (!match) return null;
+  const [y, m, d] = match.slice(1).map(Number);
+  const date = new Date(y, m - 1, d);
+  const real = date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
+  return real && y >= 2000 ? date : null;
+}
+
+/** Whole days from a to b. Rounding absorbs daylight-saving hours. */
+export const daysBetween = (a, b) => Math.round((b - a) / 86400000);
+
+export function endsAfter(course, date) {
+  return Boolean(date && course.end && parseLocalDate(course.end) > date);
+}
+
+/** Groups courses whose dates touch, in date order. A group of one has no overlap. */
+export function overlapGroups(courses) {
+  const sorted = [...courses].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const groups = [];
+  let latestEnd = "";
+  for (const c of sorted) {
+    if (groups.length && c.start <= latestEnd) groups.at(-1).push(c);
+    else groups.push([c]);
+    if (c.end > latestEnd) latestEnd = c.end;
+  }
+  return groups;
+}
+
+export function filterCourses(courses, { query = "", spec = "all", term = "all" } = {}) {
+  const q = query.trim().toLowerCase();
+  return courses.filter((c) => {
+    if (term !== "all" && c.term !== Number(term)) return false;
+    if (spec === "neither" && SPECS.some((s) => c[s])) return false;
+    if (SPECS.includes(spec) && !c[spec]) return false;
+    return !q || `${c.name} ${c.professor}`.toLowerCase().includes(q);
+  });
+}
