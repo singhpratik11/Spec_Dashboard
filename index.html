@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10131f" media="(prefers-color-scheme: dark)">
+  <title>My MBA Tracker</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="wrap masthead">
+    <h1>Pratik’s MBA tracker</h1>
+    <p id="headline" class="headline" role="status">Loading courses. If this message stays, open the page through a local server, as the README explains.</p>
+  </header>
+
+  <main id="main" class="wrap" hidden>
+    <section class="summary" aria-labelledby="summary-title">
+      <h2 id="summary-title" class="sr">Summary</h2>
+      <div id="overall"></div>
+      <div id="summary-grid" class="summary-grid"></div>
+    </section>
+
+    <div id="specs" class="specs"></div>
+
+    <section aria-labelledby="planner-title">
+      <div class="section-head">
+        <h2 id="planner-title"></h2>
+        <button type="button" class="button" id="reset">Reset to my plan</button>
+      </div>
+      <div class="live">
+        <dl id="live-totals" class="live-totals"></dl>
+        <div id="warnings" role="alert"></div>
+      </div>
+      <p id="announce" class="sr" role="status"></p>
+      <div id="planner"></div>
+    </section>
+
+    <section aria-labelledby="timeline-title">
+      <h2 id="timeline-title"></h2>
+      <div class="job">
+        <label for="job-start">Job start date <span class="muted">(optional)</span></label>
+        <div class="job-row">
+          <input type="date" id="job-start">
+          <button type="button" class="button" id="job-clear" hidden>Clear date</button>
+        </div>
+        <p id="job-note" class="job-note" role="status"></p>
+      </div>
+      <div id="timeline" class="timeline"></div>
+    </section>
+
+    <section aria-labelledby="list-title">
+      <h2 id="list-title">All courses</h2>
+      <div class="filters">
+        <div class="field">
+          <label for="search">Search by course or professor</label>
+          <input type="search" id="search" autocomplete="off">
+        </div>
+        <div id="filter-spec"></div>
+        <div id="filter-term"></div>
+      </div>
+      <p id="count" class="muted count" role="status"></p>
+      <ul id="list" class="list"></ul>
+    </section>
+  </main>
+</body>
+</html>
