@@ -1,11 +1,11 @@
 import {
-  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord, termShortfall, correctedJobDate,
+  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord, termShortfall, correctedJobDate, skippedIn,
   standing, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
 } from "./logic.js";
 
 const STORE_KEY = "mba-tracker";
 const LABEL = { done: "Done", keep: "Keep", undecided: "Undecided", drop: "Drop" };
-const STATE = { done: "Done", keep: "Planned", undecided: "Undecided", drop: "Dropped" };
+const STATE = { done: "Done", keep: "Planned", undecided: "Undecided", drop: "Dropped", skipped: "Skipped" };
 
 const $ = (id) => document.getElementById(id);
 
@@ -118,7 +118,8 @@ function renderLanes(courses, totals) {
     ];
     // The line sits after the minimum, or after everything that counts when that is less.
     if (required) rows.splice(required, 0, el("li", { className: "minimum" }, el("span", {}, `Minimum ${required}`)));
-    rows.push(...own.filter((c) => !counted(c) && !lacking(c)).map((c) => block(c, spec)));
+    rows.push(...own.filter((c) => !counted(c) && !lacking(c)).map((c) => block(c, spec)),
+      ...skippedIn(data, spec).map((c) => el("li", { className: "block drop skipped" }, el("b", {}, c.name), el("small", {}, `Skipped, Term ${c.term}`))));
     const note = done >= required && complete ? "Complete"
       : complete ? `On track, ${planned - done} planned`
       : missing.length ? `At risk, ${joinNames(missing)} missing` : `At risk, ${required - planned} short`;
@@ -143,28 +144,30 @@ function renderLanes(courses, totals) {
   lastBlocks = seen;
 }
 
-/** Specialisations not being taken: what is done, and what happened to each mandatory course. */
+/** Specialisations not being taken: the mandatory course, then every elective that counts, taken or not. */
 function renderOthers(courses, totals) {
-  const { term } = data.planner;
-  const plan = { done: "Done", keep: "you plan to take it", undecided: "you are undecided", drop: "dropped in your plan" };
+  const plan = { keep: "you plan to take it", undecided: "you are undecided", drop: "dropped in your plan" };
+  const order = ["done", "keep", "undecided", "drop", "skipped"];
   $("others").replaceChildren(...TRACKED.map((spec) => {
     const { done } = totals.specs[spec];
-    const taken = courses.filter((c) => c[spec] && c.status === "done");
-    const mandatory = [
-      ...courses.filter((c) => c[spec] === "mandatory").map((c) => ({
-        name: c.name, tone: c.status === "done" ? "done" : "ahead",
-        text: c.status === "done" ? "Done" : `Scheduled in Term ${c.term}, ${plan[c.status]}` })),
-      ...(data.specialisations[spec].mandatoryNotTaken ?? []).map((c) => ({
-        name: c.name, tone: c.term < term ? "missed" : "ahead",
-        text: c.term < term ? `Missed in Term ${c.term}` : `Scheduled in Term ${c.term}` })),
-    ];
+    const all = [...courses.filter((c) => c[spec]), ...skippedIn(data, spec).map((c) => ({ ...c, status: "skipped" }))]
+      .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.term - b.term);
+    const must = all.filter((c) => c[spec] === "mandatory").map((c) => {
+      const [tone, text] = c.status === "done" ? ["done", "Done"]
+        : c.status === "skipped" ? ["missed", `Missed in Term ${c.term}`]
+        : ["ahead", `Scheduled in Term ${c.term}, ${plan[c.status]}`];
+      return el("li", { className: `must ${tone}${c.status === "drop" ? " dropped" : ""}` }, el("b", {}, c.name), el("small", {}, text));
+    });
     return el("section", { className: "other", "aria-labelledby": `other-${spec}` },
       el("h3", { id: `other-${spec}` }, specName(spec)),
       el("p", { className: "other-count" }, `${done} ${done === 1 ? "course" : "courses"} done`),
-      el("h4", {}, mandatory.length === 1 ? "Mandatory course" : "Mandatory courses"),
-      el("ul", {}, mandatory.map((m) => el("li", { className: `must ${m.tone}` }, el("b", {}, m.name), el("small", {}, m.text)))),
-      el("h4", {}, "Courses done"),
-      el("ul", { className: "taken" }, taken.map((c) => el("li", {}, c.name))));
+      el("h4", {}, must.length === 1 ? "Mandatory course" : "Mandatory courses"),
+      el("ul", {}, must),
+      el("h4", {}, "All other courses"),
+      el("ul", { className: "taken" }, all.filter((c) => c[spec] !== "mandatory").map((c) =>
+        el("li", { className: c.status }, el("b", {}, c.name),
+          c.status === "done" ? el("span", { className: "sr" }, ", done") : c.status === "skipped" ? [el("span", { className: "sr" }, ", skipped"), el("small", {}, ` Term ${c.term}`)]
+            : el("small", {}, ` ${STATE[c.status]}, Term ${c.term}`)))));
   }));
 }
 

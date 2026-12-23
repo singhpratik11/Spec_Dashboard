@@ -35,6 +35,12 @@ export function validateData(data) {
   if (!Number.isInteger(term) || !parseLocalDate(start) || !parseLocalDate(end)) {
     problems.push('"planner" needs a term, start and end');
   }
+  for (const c of data.skipped ?? []) {
+    if (!c.name || !Number.isInteger(c.term) || !ALL_SPECS.some((s) => ["counts", "mandatory"].includes(c[s]))) {
+      problems.push(`Skipped course ${c.name || ""} needs a name, a term and a specialisation`);
+    }
+    if (data.courses.some((own) => own.name === c.name)) problems.push(`${c.name} is both listed and skipped`);
+  }
   const ids = new Set();
   for (const c of data.courses) {
     const label = c.name || c.id || "A course";
@@ -214,9 +220,13 @@ export function freeStretches(courses, start, end) {
   return stretches;
 }
 
+/** Electives that ran for a specialisation but were never taken. They never affect a total. */
+export const skippedIn = (data, spec) => (data.skipped ?? []).filter((c) => c[spec]);
+
 /** Where a specialisation stands under the current plan, including mandatory courses never taken. */
 export function standing(data, totals, spec) {
-  const { required, mandatoryNotTaken = [] } = data.specialisations[spec];
+  const { required } = data.specialisations[spec];
+  const mandatoryNotTaken = skippedIn(data, spec).filter((c) => c[spec] === "mandatory");
   const { done, planned, mandatoryMissing } = totals.specs[spec];
   const missing = [...mandatoryMissing, ...mandatoryNotTaken].map((c) => c.name);
   return { done, planned, required, missing, complete: planned >= (required ?? 0) && missing.length === 0 };

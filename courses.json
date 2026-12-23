@@ -6,9 +6,9 @@
     "OPS": {"name": "Operations", "required": 6},
     "FIN": {"name": "Finance", "required": 6},
     "ECOM": {"name": "E-Commerce", "required": 6},
-    "ENT": {"name": "Entrepreneurship", "required": 6, "mandatoryNotTaken": [{"name": "Corporate Innovation & Venture Building", "term": 5}]},
-    "MKT": {"name": "Marketing", "required": 6, "mandatoryNotTaken": [{"name": "Advanced Marketing Strategy", "term": 5}]},
-    "LSTR": {"name": "LSTR", "required": 6, "mandatoryNotTaken": [{"name": "Future of Work and Jobs", "term": 4}]}
+    "ENT": {"name": "Entrepreneurship", "required": 6},
+    "MKT": {"name": "Marketing", "required": 6},
+    "LSTR": {"name": "LSTR", "required": 6}
   },
   "planner": {"term": 6, "minElectives": 5, "start": "2027-01-04", "end": "2027-03-21"},
   "waw": [
@@ -36,5 +36,26 @@
     {"id": "game-theory-for-strategic-decision-making", "name": "Game Theory for Strategic Decision Making", "term": 6, "professor": "Pallavi Vyas", "OPS": null, "FIN": null, "LSTR": "counts", "status": "undecided", "start": "2027-02-22", "end": "2027-03-07"},
     {"id": "fintech-and-future-of-finance", "name": "Fintech and Future of Finance", "term": 6, "professor": "Pulak Ghosh", "OPS": null, "FIN": "counts", "status": "undecided", "start": "2027-02-22", "end": "2027-03-07"},
     {"id": "project-management", "name": "Project Management", "term": 6, "professor": "Luigi Laporte", "OPS": "counts", "FIN": null, "status": "undecided", "start": "2027-03-08", "end": "2027-03-21"}
+  ],
+  "skipped": [
+    {"name": "Account Based Marketing", "term": 4, "ENT": "counts", "MKT": "counts"},
+    {"name": "Future of Work and Jobs", "term": 4, "ENT": "counts", "LSTR": "mandatory"},
+    {"name": "Building an E-Commerce Business", "term": 4, "ENT": "counts", "ECOM": "counts"},
+    {"name": "Machine Learning", "term": 4, "LSTR": "counts", "OPS": "counts"},
+    {"name": "Managing High Performance Teams", "term": 4, "ENT": "counts", "LSTR": "counts"},
+    {"name": "Corporate Innovation & Venture Building", "term": 5, "ENT": "mandatory", "LSTR": "counts"},
+    {"name": "Advanced Marketing Strategy", "term": 5, "ECOM": "counts", "MKT": "mandatory"},
+    {"name": "Forward Deployed Expert Management I", "term": 5, "ECOM": "counts", "LSTR": "counts"},
+    {"name": "Strategic Brand Management", "term": 5, "ECOM": "counts", "MKT": "counts"},
+    {"name": "International Marketing", "term": 5, "MKT": "counts"},
+    {"name": "Forward Deployed Engineer Management II", "term": 6, "ECOM": "counts", "LSTR": "counts"},
+    {"name": "Organisation Change Management", "term": 6, "LSTR": "counts"},
+    {"name": "Economics of Strategy", "term": 6, "LSTR": "counts"},
+    {"name": "Private Markets, Public Equities, and Hedge Funds", "term": 6, "FIN": "counts"},
+    {"name": "Digital Transformation in the Age of Agentic AI", "term": 6, "ECOM": "counts", "LSTR": "counts"},
+    {"name": "Routes to Market Strategies", "term": 6, "MKT": "counts"},
+    {"name": "First Principles of Consulting", "term": 6, "LSTR": "counts"},
+    {"name": "Digital Strategy & Marketing", "term": 6, "ENT": "counts", "ECOM": "counts", "MKT": "counts"},
+    {"name": "ML OPS", "term": 6, "OPS": "counts"}
   ]
 }

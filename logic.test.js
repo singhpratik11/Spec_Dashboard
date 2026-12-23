@@ -172,3 +172,10 @@ test("a job date before Term 6 is corrected to the right year", () => {
   const april = logic.parseLocalDate("2027-04-10");
   assert.ok([...data.courses, ...data.waw].every((c) => !logic.endsAfter(c, april)));
 });
+
+test("skipped electives are listed for each specialisation and never counted", () => {
+  const count = (spec) => logic.skippedIn(data, spec).length;
+  assert.deepEqual([...logic.SPECS, ...logic.TRACKED].map(count), [2, 1, 7, 6, 6, 10]);
+  assert.equal(totalsFor({}).planned, 16);
+  assert.deepEqual(logic.validateData({ ...data, skipped: [{ name: "Valuation", term: 5, FIN: "counts" }] }), ["Valuation is both listed and skipped"]);
+});
