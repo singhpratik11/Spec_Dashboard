@@ -162,3 +162,13 @@ test("Term 6 warns below 5 electives, and says when 5 would break the maximum", 
   assert.equal(logic.verdict(data, withChoices(five)).title, "One course too many");
   assert.equal(logic.termShortfall({ ...data, planner: { ...data.planner, minElectives: null } }, data.courses), null);
 });
+
+test("a job date before Term 6 is corrected to the right year", () => {
+  const fix = (text) => logic.correctedJobDate(text, data.planner.start);
+  assert.equal(fix("2026-04-10"), "2027-04-10");
+  assert.equal(fix("2026-01-02"), "2028-01-02");
+  assert.equal(fix("2027-04-10"), null);
+  assert.equal(fix(""), null);
+  const april = logic.parseLocalDate("2027-04-10");
+  assert.ok([...data.courses, ...data.waw].every((c) => !logic.endsAfter(c, april)));
+});

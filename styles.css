@@ -251,14 +251,14 @@ label span { font-weight: 400; color: var(--muted); }
   .filters > :first-child { grid-column: 1 / -1; }
 }
 @media (min-width: 900px) {
-  .cal { height: 364px; padding: 0 0 28px; }
+  .cal { height: 380px; padding: 0 0 28px; }
   .week { top: 0; bottom: -28px; left: calc(var(--at) * 1%); right: auto; border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 7px; display: flex; align-items: flex-end; white-space: nowrap; }
   .slot {
     left: calc(var(--at) * 1% + 3px); width: calc(var(--len) * 1% - 5px);
     top: calc(var(--lane) * 100% / var(--of)); height: calc(100% / var(--of) - 5px);
   }
-  .electives { inset: 0 0 84px; }
-  .waws { inset: auto 0 0; width: auto; height: 80px; }
+  .electives { inset: 0 0 100px; }
+  .waws { inset: auto 0 0; width: auto; height: 96px; }
   .slot.waw { padding: 6px 10px; justify-content: center; }
   .slot.waw b { font-size: 15px; }
   .free { top: 0; height: 100%; left: calc(var(--at) * 1%); width: calc(var(--len) * 1%); right: auto; }
@@ -291,3 +291,4 @@ label span { font-weight: 400; color: var(--muted); }
   .block { border: 1px solid; }
 }
 @media (max-width: 639px) { .cal .slot { padding: 7px 5px 7px 6px; font-size: 13px; } .cal .slot b { font-size: 13px; letter-spacing: -.035em; } }
+#job-note .button { display: block; margin-top: 10px; }

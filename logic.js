@@ -233,3 +233,10 @@ export function termShortfall(data, courses) {
   const total = elsewhere + minElectives;
   return { kept, min: minElectives, total, max: data.maxTotal, conflict: total > data.maxTotal };
 }
+
+/** A job date before the term starts is almost always a wrong year. Returns the same day in the right year. */
+export function correctedJobDate(text, termStart) {
+  if (!parseLocalDate(text) || text >= termStart) return null;
+  const year = Number(termStart.slice(0, 4));
+  return [year, year + 1].map((y) => `${y}${text.slice(4)}`).find((d) => parseLocalDate(d) && d >= termStart) ?? termStart;
+}

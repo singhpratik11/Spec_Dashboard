@@ -1,5 +1,5 @@
 import {
-  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord, termShortfall,
+  SPECS, TRACKED, CHOICES, validateData, applyChoices, computeTotals, courseLimits, verdict, countWord, termShortfall, correctedJobDate,
   standing, parseLocalDate, daysBetween, endsAfter, overlapGroups, freeStretches, filterCourses, joinNames,
 } from "./logic.js";
 
@@ -21,6 +21,7 @@ function el(tag, props = {}, ...children) {
 }
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const longDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const formatDate = (text) => dayMonth.format(parseLocalDate(text));
 const formatRange = (start, end) => start.slice(0, 7) === end.slice(0, 7)
   ? `${Number(start.slice(8))} to ${formatDate(end)}` : `${formatDate(start)} to ${formatDate(end)}`;
@@ -214,12 +215,22 @@ function choose(id, choice) {
   render();
 }
 
+function setJobStart(value) {
+  $("job-start").value = value;
+  state.jobStart = value;
+  save();
+  renderTimeline(current());
+  $("job-start").focus();
+}
+
 function renderTimeline(courses) {
   const { start, end } = data.planner;
   const first = parseLocalDate(start);
   const total = daysBetween(first, parseLocalDate(end)) + 1;
   const percent = (days) => (days / total) * 100;
-  const job = parseLocalDate(state.jobStart);
+  const corrected = correctedJobDate(state.jobStart, start);
+  // A date before the term is a slip, so it must not mark every course as late.
+  const job = corrected ? null : parseLocalDate(state.jobStart);
   const jobDay = job ? daysBetween(first, job) : -1;
   const term = inTerm(courses);
   const place = (node, values) => {
@@ -262,11 +273,14 @@ function renderTimeline(courses) {
   const clashes = overlapGroups(term).filter((g) => g.filter((c) => c.status === "keep" || c.status === "done").length > 1);
   const shared = overlapGroups(term).filter((g) => g.length > 1);
   const note = job
-    ? late.length ? `${countWord(late.length)} course${late.length === 1 ? " ends" : "s end"} after your job starts.` : "Every course ends before your job starts."
+    ? late.length ? `${countWord(late.length)} course${late.length === 1 ? " ends" : "s end"} after your job starts.` : `Every course ends before ${longDate.format(job)}.`
     : clashes.length ? `${joinNames(clashes[0].map((c) => c.name))} overlap, and you plan to take both.`
     : shared.length ? `${countWord(shared.length)} ${shared.length === 1 ? "group" : "groups"} of electives share the same dates. WAW courses are compulsory.`
     : "No courses overlap.";
-  $("job-note").textContent = note;
+  $("job-note").replaceChildren(...(corrected ? [
+    `${longDate.format(parseLocalDate(state.jobStart))} is before Term ${data.planner.term} starts. Check the year. `,
+    el("button", { type: "button", className: "button", onclick: () => setJobStart(corrected) }, `Use ${longDate.format(parseLocalDate(corrected))}`),
+  ] : [note]));
   $("job-note").className = late.length || (!job && clashes.length) ? "sub late" : "sub";
   $("job-clear").hidden = !$("job-start").value;
 }
@@ -319,6 +333,7 @@ function start() {
   $("planner-title").textContent = `Term ${data.planner.term} planner`;
   $("timeline-title").textContent = `Term ${data.planner.term} calendar`;
   $("job-start").value = state.jobStart;
+  $("job-start").min = data.planner.start;
 
   $("reset").addEventListener("click", () => {
     state.choices = {};
